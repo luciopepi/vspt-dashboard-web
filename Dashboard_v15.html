@@ -5628,6 +5628,159 @@ body.light #vsptBot-launcher{filter:drop-shadow(0 6px 9px rgba(0,0,0,.26))}
 @media (prefers-reduced-motion:reduce){.vb-fig,.vb-ojo,.vb-pupilas,.vb-boca-habla,#vsptBot-launcher::after{animation:none!important}}
 @media (max-width:480px){#vsptBot-panel{width:calc(100vw - 24px);max-height:80vh;right:-6px}.vb-fig{height:95px}}
 </style>
+<!-- ============================================================
+     EFECTOS VISUALES (3-dic-2026) · sólo estética, sin pedidos a la API.
+     Barra de pestañas fija y esmerilada, brillo que sigue al mouse en las
+     tarjetas, inclinación 3D en los KPI, aparición al desplazarse (una vez),
+     botón magnético, menús que se despliegan, desplazamiento suave y botón
+     "volver arriba". Apagado con prefers-reduced-motion, en pantallas
+     táctiles (sin hover) y en los modos Reporte Diario / Planta 3D.
+     Para quitarlo: borrar este bloque entero.
+     ============================================================ -->
+<style id="fx-estilos">
+  html { scroll-behavior:smooth; }
+  /* 5 · Pestañas fijas arriba + 6 · vidrio esmerilado al desplazarse */
+  body:not(.modo-planta3d):not(.modo-diario) .tab-nav { position:sticky; top:0; z-index:40; transition:background .3s, box-shadow .3s, backdrop-filter .3s; }
+  body.fx-scroll:not(.modo-planta3d):not(.modo-diario) .tab-nav {
+    background:color-mix(in srgb, var(--card) 72%, transparent);
+    -webkit-backdrop-filter:blur(14px) saturate(160%); backdrop-filter:blur(14px) saturate(160%);
+    box-shadow:0 6px 22px rgba(0,0,0,.18);
+  }
+  /* indicador de pestaña activa que crece desde el centro */
+  .tab-btn { position:relative; }
+  .tab-btn::after { content:''; position:absolute; left:50%; right:50%; bottom:-3px; height:3px; background:var(--tab-color,var(--vspt-crimson)); border-radius:3px 3px 0 0; transition:left .3s cubic-bezier(.2,.8,.2,1), right .3s cubic-bezier(.2,.8,.2,1); }
+  .tab-btn:hover::after { left:30%; right:30%; opacity:.5; }
+  .tab-btn.active::after { left:0; right:0; opacity:1; }
+
+  /* 2 · Brillo que sigue al mouse (tarjetas KPI y de gráfico): un degradé de fondo, no tapa el contenido */
+  .fx-on .kpi-card, .fx-on .chart-card {
+    --mx:50%; --my:50%; --fx-g:transparent;
+    background-image:radial-gradient(380px circle at var(--mx) var(--my), var(--fx-g), transparent 62%);
+  }
+  .fx-on .kpi-card.fx-luz, .fx-on .chart-card.fx-luz { --fx-g:color-mix(in srgb, var(--tab-color,var(--vspt-crimson)) 13%, transparent); }
+
+  /* 3 · Inclinación 3D de los KPI */
+  .fx-on .kpi-card { transform-style:preserve-3d; will-change:transform; }
+  .fx-on .kpi-card.fx-tilt { transition:transform .08s linear, box-shadow .2s; box-shadow:0 14px 30px rgba(0,0,0,.22); }
+
+  /* 4 · Aparición al desplazarse (una sola vez por tarjeta) */
+  .fx-on .fx-rev { opacity:0; transform:translateY(18px); }
+  .fx-on .fx-rev.fx-vis { opacity:1; transform:none; transition:opacity .55s ease, transform .55s cubic-bezier(.2,.8,.2,1); transition-delay:var(--fx-d,0ms); }
+
+  /* 7 · Respuesta al pasar el mouse: filas, botones y tarjetas */
+  .fx-on table tbody tr { transition:background .15s; }
+  .fx-on .chart-card { transition:box-shadow .25s, border-color .25s, transform .25s; }
+  .fx-on .chart-card:hover { box-shadow:0 10px 28px rgba(0,0,0,.20); }
+  .fx-on button { transition:transform .15s, background .2s, color .2s, border-color .2s, box-shadow .2s; }
+  .fx-on button:active { transform:scale(.96); }
+
+  /* 1 · Botón magnético (botones del membrete) */
+  .fx-on .btn-icon { will-change:transform; }
+
+  /* 8 · Menús que se despliegan con animación */
+  .ms-panel { transform-origin:top center; }
+  .fx-on .ms.open .ms-panel { animation:fxDrop .18s cubic-bezier(.2,.8,.2,1); }
+  @keyframes fxDrop { from { opacity:0; transform:translateY(-6px) scaleY(.96); } to { opacity:1; transform:none; } }
+
+  /* 10 · Volver arriba */
+  #fx-arriba { position:fixed; left:22px; bottom:22px; z-index:85; width:42px; height:42px; border-radius:50%; border:1px solid var(--border); cursor:pointer;
+    background:color-mix(in srgb, var(--card) 78%, transparent); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    color:var(--text); font-size:18px; line-height:1; box-shadow:0 8px 22px rgba(0,0,0,.25);
+    opacity:0; transform:translateY(14px) scale(.9); pointer-events:none; transition:opacity .25s, transform .25s, background .2s; }
+  #fx-arriba.ver { opacity:1; transform:none; pointer-events:auto; }
+  #fx-arriba:hover { background:var(--tab-color,var(--vspt-crimson)); color:#fff; border-color:transparent; }
+  body.modo-planta3d #fx-arriba, body.modo-diario #fx-arriba { display:none; }
+
+  @media (prefers-reduced-motion:reduce) {
+    html { scroll-behavior:auto; }
+    .fx-on .fx-rev { opacity:1 !important; transform:none !important; }
+    .tab-btn::after, .fx-on .kpi-card, #fx-arriba { transition:none !important; }
+  }
+  @media print { #fx-arriba { display:none !important; } .fx-on .fx-rev { opacity:1 !important; transform:none !important; } }
+</style>
+<button id="fx-arriba" type="button" title="Volver arriba" aria-label="Volver arriba">↑</button>
+<script id="fx-script">
+(function () {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const B = document.body;
+  if (!reduce) B.classList.add('fx-on');
+  const enModo = () => B.classList.contains('modo-planta3d') || B.classList.contains('modo-diario');
+
+  // 5/6/10 · pestañas esmeriladas y botón "volver arriba"
+  const arriba = document.getElementById('fx-arriba');
+  let pend = false;
+  addEventListener('scroll', () => {
+    if (pend) return; pend = true;
+    requestAnimationFrame(() => {
+      pend = false;
+      const y = scrollY;
+      B.classList.toggle('fx-scroll', y > 40);
+      arriba.classList.toggle('ver', y > 500);
+    });
+  }, { passive:true });
+  arriba.addEventListener('click', () => scrollTo({ top:0, behavior: reduce ? 'auto' : 'smooth' }));
+
+  if (reduce) return;
+
+  // 4 · aparición al desplazarse: cada tarjeta, una vez
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => {
+    es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('fx-vis'); io.unobserve(e.target); } });
+  }, { rootMargin:'0px 0px -6% 0px', threshold:0.05 }) : null;
+  const visto = new WeakSet();
+  function marcar(root) {
+    if (!io || enModo()) return;
+    const els = (root || document).querySelectorAll('.content .chart-card, .content .kpi-card');
+    let i = 0;
+    els.forEach(el => {
+      if (visto.has(el) || el.closest('.diario-tight') || el.closest('.modal-content')) return;
+      visto.add(el);
+      const r = el.getBoundingClientRect();
+      if (r.top < innerHeight && r.bottom > 0) return;          // lo que ya está a la vista no se anima
+      el.classList.add('fx-rev');
+      el.style.setProperty('--fx-d', ((i++ % 4) * 60) + 'ms');
+      io.observe(el);
+    });
+  }
+  let t = 0;
+  new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => marcar(), 120); })
+    .observe(document.querySelector('.content') || B, { childList:true, subtree:true });
+  marcar();
+
+  if (!hover) return;
+
+  // 2 · brillo que sigue al mouse · 3 · inclinación de los KPI
+  const MAX = 5; // grados
+  document.addEventListener('pointermove', e => {
+    const c = e.target.closest && e.target.closest('.kpi-card, .chart-card');
+    if (!c || enModo()) return;
+    const r = c.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    c.style.setProperty('--mx', x + 'px'); c.style.setProperty('--my', y + 'px'); c.classList.add('fx-luz');
+    if (c.classList.contains('kpi-card') && !c.closest('.diario-tight')) {
+      const rx = ((y / r.height) - .5) * -2 * MAX, ry = ((x / r.width) - .5) * 2 * MAX;
+      c.classList.add('fx-tilt');
+      c.style.transform = `perspective(700px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-2px)`;
+    }
+  }, { passive:true });
+  document.addEventListener('pointerout', e => {
+    const c = e.target.closest && e.target.closest('.kpi-card, .chart-card');
+    if (!c || (e.relatedTarget && c.contains(e.relatedTarget))) return;
+    c.classList.remove('fx-luz');
+    if (c.classList.contains('fx-tilt')) { c.classList.remove('fx-tilt'); c.style.transform = ''; }
+  });
+
+  // 1 · botón magnético: se acerca al puntero hasta 6 px
+  document.querySelectorAll('.header .btn-icon').forEach(b => {
+    b.addEventListener('pointermove', e => {
+      const r = b.getBoundingClientRect();
+      const dx = (e.clientX - (r.left + r.width / 2)) / r.width, dy = (e.clientY - (r.top + r.height / 2)) / r.height;
+      b.style.transform = `translate(${(dx * 8).toFixed(1)}px, ${(dy * 6).toFixed(1)}px)`;
+    });
+    b.addEventListener('pointerleave', () => { b.style.transform = ''; });
+  });
+})();
+</script>
 </body>
 </html>
 
