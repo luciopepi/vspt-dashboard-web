@@ -5630,8 +5630,7 @@ body.light #vsptBot-launcher{filter:drop-shadow(0 6px 9px rgba(0,0,0,.26))}
 </style>
 <!-- ============================================================
      EFECTOS VISUALES (3-dic-2026) · sólo estética, sin pedidos a la API.
-     Barra de pestañas fija y esmerilada, brillo que sigue al mouse en las
-     tarjetas, inclinación 3D en los KPI, aparición al desplazarse (una vez),
+     Barra de pestañas fija y esmerilada, aparición al desplazarse (una vez),
      botón magnético, menús que se despliegan, desplazamiento suave y botón
      "volver arriba". Apagado con prefers-reduced-motion, en pantallas
      táctiles (sin hover) y en los modos Reporte Diario / Planta 3D.
@@ -5651,17 +5650,6 @@ body.light #vsptBot-launcher{filter:drop-shadow(0 6px 9px rgba(0,0,0,.26))}
   .tab-btn::after { content:''; position:absolute; left:50%; right:50%; bottom:-3px; height:3px; background:var(--tab-color,var(--vspt-crimson)); border-radius:3px 3px 0 0; transition:left .3s cubic-bezier(.2,.8,.2,1), right .3s cubic-bezier(.2,.8,.2,1); }
   .tab-btn:hover::after { left:30%; right:30%; opacity:.5; }
   .tab-btn.active::after { left:0; right:0; opacity:1; }
-
-  /* 2 · Brillo que sigue al mouse (tarjetas KPI y de gráfico): un degradé de fondo, no tapa el contenido */
-  .fx-on .kpi-card, .fx-on .chart-card {
-    --mx:50%; --my:50%; --fx-g:transparent;
-    background-image:radial-gradient(380px circle at var(--mx) var(--my), var(--fx-g), transparent 62%);
-  }
-  .fx-on .kpi-card.fx-luz, .fx-on .chart-card.fx-luz { --fx-g:color-mix(in srgb, var(--tab-color,var(--vspt-crimson)) 13%, transparent); }
-
-  /* 3 · Inclinación 3D de los KPI */
-  .fx-on .kpi-card { transform-style:preserve-3d; will-change:transform; }
-  .fx-on .kpi-card.fx-tilt { transition:transform .08s linear, box-shadow .2s; box-shadow:0 14px 30px rgba(0,0,0,.22); }
 
   /* 4 · Aparición al desplazarse (una sola vez por tarjeta) */
   .fx-on .fx-rev { opacity:0; transform:translateY(18px); }
@@ -5694,7 +5682,7 @@ body.light #vsptBot-launcher{filter:drop-shadow(0 6px 9px rgba(0,0,0,.26))}
   @media (prefers-reduced-motion:reduce) {
     html { scroll-behavior:auto; }
     .fx-on .fx-rev { opacity:1 !important; transform:none !important; }
-    .tab-btn::after, .fx-on .kpi-card, #fx-arriba { transition:none !important; }
+    .tab-btn::after, #fx-arriba { transition:none !important; }
   }
   @media print { #fx-arriba { display:none !important; } .fx-on .fx-rev { opacity:1 !important; transform:none !important; } }
 </style>
@@ -5748,27 +5736,6 @@ body.light #vsptBot-launcher{filter:drop-shadow(0 6px 9px rgba(0,0,0,.26))}
   marcar();
 
   if (!hover) return;
-
-  // 2 · brillo que sigue al mouse · 3 · inclinación de los KPI
-  const MAX = 5; // grados
-  document.addEventListener('pointermove', e => {
-    const c = e.target.closest && e.target.closest('.kpi-card, .chart-card');
-    if (!c || enModo()) return;
-    const r = c.getBoundingClientRect();
-    const x = e.clientX - r.left, y = e.clientY - r.top;
-    c.style.setProperty('--mx', x + 'px'); c.style.setProperty('--my', y + 'px'); c.classList.add('fx-luz');
-    if (c.classList.contains('kpi-card') && !c.closest('.diario-tight')) {
-      const rx = ((y / r.height) - .5) * -2 * MAX, ry = ((x / r.width) - .5) * 2 * MAX;
-      c.classList.add('fx-tilt');
-      c.style.transform = `perspective(700px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-2px)`;
-    }
-  }, { passive:true });
-  document.addEventListener('pointerout', e => {
-    const c = e.target.closest && e.target.closest('.kpi-card, .chart-card');
-    if (!c || (e.relatedTarget && c.contains(e.relatedTarget))) return;
-    c.classList.remove('fx-luz');
-    if (c.classList.contains('fx-tilt')) { c.classList.remove('fx-tilt'); c.style.transform = ''; }
-  });
 
   // 1 · botón magnético: se acerca al puntero hasta 6 px
   document.querySelectorAll('.header .btn-icon').forEach(b => {
