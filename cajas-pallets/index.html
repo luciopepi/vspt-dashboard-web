@@ -143,13 +143,17 @@
     <div class="panel left"><div class="panel-pad">
       <div class="subhead"><span class="ic"></span>Caja (desde pestaña 1)</div>
       <div class="group">
-        <div class="numgrid three">
+        <div class="numgrid three dims-upd">
           <div class="numfield"><label>Largo ext</label>
             <div class="ip"><input type="number" id="n-Lext" value="244"><u>mm</u></div></div>
           <div class="numfield"><label>Ancho ext</label>
             <div class="ip"><input type="number" id="n-Aext" value="164"><u>mm</u></div></div>
           <div class="numfield"><label>Alto ext</label>
             <div class="ip"><input type="number" id="n-Hext" value="312"><u>mm</u></div></div>
+          <button class="upd-btn" id="dims-upd" title="Actualizar con las medidas nuevas (o Enter)" aria-label="Actualizar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
+              stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          </button>
         </div>
         <p class="note" id="sync-note" style="margin-top:9px"><b>Sincronizada</b> con la caja de
           6 botellas (2×3). Podés sobrescribir las medidas a mano.</p>
@@ -187,6 +191,14 @@
       <div class="group">
         <div class="glabel"><span class="eyebrow">Patrón de apilado</span></div>
         <div class="seg" id="pattern-seg"></div>
+        <div class="auto-box" id="auto-box" style="display:none">
+          <div class="auto-nav">
+            <button id="auto-prev" title="Opción anterior">‹</button>
+            <span id="auto-lbl">Opción 1 de 1</span>
+            <button id="auto-next" title="Opción siguiente">›</button>
+          </div>
+          <p class="note" id="auto-info"></p>
+        </div>
       </div>
 
       <div class="subhead"><span class="ic"></span>Contenedor</div>
@@ -279,6 +291,7 @@
 <script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="js/bottles.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/autopack.js"></script>
 <script src="js/patterns.js"></script>
 <script src="js/scene-kit.js"></script>
 <script src="js/viz-box.js"></script>

@@ -66,6 +66,10 @@
       rot: c.rot,
     }));
   }
+  // espejo de la capa: "x" (izq.↔der.), "z" (adelante↔atrás), "xz" (giro de 180°)
+  function transformar(cells, t) {
+    return cells.map((c) => ({ ...c, x: t.indexOf("x") > -1 ? -c.x : c.x, z: t.indexOf("z") > -1 ? -c.z : c.z }));
+  }
   function rotate180(cells) {
     return cells.map((c) => ({ x: -c.x, z: -c.z, w: c.w, d: c.d, rot: c.rot }));
   }
@@ -80,17 +84,35 @@
       return layerIndex % 2 === 0 ? B.cells : grid(PL, PA, Lext, Aext, other);
     }
     if (id === "ladrillo") return ladrillo(PL, PA, Lext, Aext);
+    if (id === "auto") {
+      const o = autoOpcion(ctx);
+      if (!o) return [];
+      return (layerIndex % 2 === 0 ? o.A : o.B).map((c) => ({ ...c }));
+    }
     if (id === "manual") {
       const base = fromManual(ctx.manualCells, Lext, Aext);
-      if (ctx.alternate && layerIndex % 2 === 1) return rotate180(base);
+      if (layerIndex % 2 === 1 && ctx.manualCellsB && ctx.manualCellsB.length)
+        return fromManual(ctx.manualCellsB, Lext, Aext);   // capa 2 propia (p. ej. copiada del Automático)
+      if (ctx.alternate && layerIndex % 2 === 1) return transformar(base, ctx.manualXf || "xz");
       return base;
     }
     return best(PL, PA, Lext, Aext).cells;
   }
 
-  /* --- seed para modo manual: arrancar desde columnas --- */
+  /* --- automático: opción elegida (índice ctx.autoIdx) --- */
+  function autoOpcion(ctx) {
+    if (!window.AutoPack) return null;
+    const r = window.AutoPack.solve(ctx.PL, ctx.PA, ctx.Lext, ctx.Aext);
+    if (!r.options.length) return null;
+    const i = Math.max(0, Math.min(r.options.length - 1, ctx.autoIdx || 0));
+    return r.options[i];
+  }
+
+  /* --- seed para modo manual: arrancar desde la mejor capa automática (o columnas) --- */
   function seedManual(ctx) {
-    return best(ctx.PL, ctx.PA, ctx.Lext, ctx.Aext).cells.map((c) => ({
+    const o = autoOpcion(ctx);
+    const base = o ? o.A : best(ctx.PL, ctx.PA, ctx.Lext, ctx.Aext).cells;
+    return base.map((c) => ({
       x: Math.round(c.x), z: Math.round(c.z), rot: c.rot,
     }));
   }
@@ -127,11 +149,12 @@
 
   window.Patterns = {
     list: [
+      { id: "auto", label: "Automático", sub: "mejor traba" },
       { id: "columnas", label: "Columnas", sub: "alineadas" },
       { id: "trabado", label: "Trabado", sub: "capas" },
       { id: "ladrillo", label: "Ladrillo", sub: "filas" },
       { id: "manual", label: "Manual", sub: "caja a caja" },
     ],
-    grid, best, layer, seedManual, metrics, fromManual, rotate180,
+    grid, best, layer, autoOpcion, seedManual, metrics, fromManual, rotate180, transformar,
   };
 })();

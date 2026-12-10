@@ -73,7 +73,7 @@
       const Nalto = res.Nalto;
       const ctx = {
         PL, PA, Lext, Aext,
-        manualCells: opts.manualCells, alternate: opts.alternate !== false,
+        manualCells: opts.manualCells, alternate: opts.alternate !== false, autoIdx: opts.autoIdx || 0, manualXf: opts.manualXf, manualCellsB: opts.manualCellsB,
       };
 
       let idx = 0;

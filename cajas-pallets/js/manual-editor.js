@@ -13,6 +13,10 @@
     host.classList.add("editor2d");
     host.innerHTML = `
       <div class="ed-toolbar">
+        <div class="ed-tools" id="ed-layers" style="display:none">
+          <button data-l="0" class="active">Capa 1 · impares</button>
+          <button data-l="1">Capa 2 · pares</button>
+        </div>
         <div class="ed-tools" id="ed-tools">
           <button data-tool="mover" class="active">Mover / Girar</button>
           <button data-tool="agregar">+ Agregar</button>
@@ -21,8 +25,11 @@
         <div class="ed-actions">
           <button id="ed-auto">Auto-llenar</button>
           <button id="ed-clear">Vaciar</button>
-          <label class="ed-check"><input type="checkbox" id="ed-mirror" checked>
+          <button id="ed-espejo" style="display:none" title="Borra la capa 2 propia: las capas pares pasan a ser el espejo de la capa 1">Capa 2 = espejo</button>
+          <label class="ed-check" id="ed-mirror-wrap"><input type="checkbox" id="ed-mirror" checked>
             <span>Capas pares espejadas</span></label>
+          <label class="ed-check ed-ghost" id="ed-ghost-wrap" style="display:none"><input type="checkbox" id="ed-ghost">
+            <span>Ver la otra capa (punteada)</span></label>
           <label class="ed-check ed-free"><input type="checkbox" id="ed-free">
             <span>Modo libre (sin restricciones)</span></label>
         </div>
@@ -43,6 +50,15 @@
     let freeMode = false;     // sin restricciones: permite superposición y exceder el pallet
     let drag = null;          // {i, startX, startY, moved}
     let snapGuides = [];      // líneas guía mientras se arrastra
+    // capa de arriba punteada (patrón automático): se puede ocultar; queda guardado en el navegador
+    let showGhost = true;
+    try { showGhost = localStorage.getItem("vspt_ed_ghost") !== "0"; } catch (_) {}
+    host.querySelector("#ed-ghost").checked = showGhost;
+    host.querySelector("#ed-ghost").addEventListener("change", (e) => {
+      showGhost = e.target.checked;
+      try { localStorage.setItem("vspt_ed_ghost", showGhost ? "1" : "0"); } catch (_) {}
+      if (opts) draw();
+    });
 
     /* ---- tools ---- */
     host.querySelectorAll("#ed-tools button").forEach((b) => {
@@ -61,6 +77,12 @@
       if (!opts) return;
       cells = window.Patterns.seedManual(ctxOf(opts));
       commit();
+    });
+    host.querySelectorAll("#ed-layers button").forEach((b) => b.addEventListener("click", () => {
+      if (opts && opts.onLayer) opts.onLayer(Number(b.dataset.l));
+    }));
+    host.querySelector("#ed-espejo").addEventListener("click", () => {
+      if (opts && opts.onDropB) opts.onDropB();
     });
     host.querySelector("#ed-clear").addEventListener("click", () => {
       cells = []; commit();
@@ -242,6 +264,13 @@
       if (!drag) cells = (o.cells || []).map((c) => ({ x: c.x, z: c.z, rot: c.rot }));
       host.querySelector("#ed-mirror").checked = o.alternate !== false;
       host.classList.toggle("readonly", !o.editable);
+      host.querySelector("#ed-ghost-wrap").style.display = o.ghostCells ? "" : "none";
+      // manual con dos capas propias: selector de capa; sin capa 2 propia, la casilla de espejo
+      const dos = !!o.twoLayers;
+      host.querySelector("#ed-layers").style.display = dos ? "" : "none";
+      host.querySelector("#ed-espejo").style.display = dos ? "" : "none";
+      host.querySelector("#ed-mirror-wrap").style.display = dos ? "none" : "";
+      host.querySelectorAll("#ed-layers button").forEach((b) => b.classList.toggle("active", Number(b.dataset.l) === (o.layer || 0)));
       draw();
     }
 
@@ -291,6 +320,12 @@
           s += `<line x1="${c.x}" y1="${c.z - d * 0.32}" x2="${c.x}" y2="${c.z + d * 0.32}" stroke="#4E1742" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round"/>`;
         s += `</g>`;
       });
+      // capa de arriba (patrón automático), punteada encima
+      (showGhost && opts.ghostCells || []).forEach((c) => {
+        const [w, d] = dims(c.rot);
+        s += `<rect x="${c.x - w / 2 + 6}" y="${c.z - d / 2 + 6}" width="${w - 12}" height="${d - 12}" rx="6"
+          fill="none" stroke="#D81840" stroke-width="5" stroke-dasharray="14 10" stroke-opacity="0.85" pointer-events="none"/>`;
+      });
       // guías de alineación (mientras se arrastra y hay imán activo)
       snapGuides.forEach((g) => {
         if (g.o === "v")
@@ -307,6 +342,7 @@
       const etaCol = m.eta >= 90 ? "#5c6219" : m.eta >= 75 ? "#8a4e06" : "#D81840";
       readout.innerHTML =
         `<b>${m.count}</b> cajas/capa · η <b style="color:${etaCol}">${m.eta.toFixed(0)}%</b>` +
+        (opts.ghostCells && showGhost ? ` · <span style="color:#D81840">punteada: la otra capa</span>` : "") +
         (freeMode ? ` · <b style="color:#8a4e06">modo libre</b>`
           : m.overlap ? ` · <b style="color:#D81840">cajas superpuestas</b>` : "");
     }
