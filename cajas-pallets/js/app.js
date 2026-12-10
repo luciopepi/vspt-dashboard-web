@@ -19,7 +19,7 @@
       Lext: 244, Aext: 164, Hext: 312,
       key: "americano", PL: 1200, PA: 1000, hPallet: 145,
       Hestiba: 1450, pattern: "auto", container: "none", viewMode: "pallet",
-      manualCells: [], alternate: true, autoIdx: 0, autoKey: "",
+      manualCells: [], alternate: true, manualXf: "xz", manualCellsB: null, editLayer: 0, autoIdx: 0, autoKey: "",
     },
   };
   let lastBox = null;
@@ -298,16 +298,15 @@
     seg($("#pattern-seg"), window.Patterns.list.map((p) => ({
       value: p.id, label: p.label, sub: p.sub,
     })), () => state.pallet.pattern, (v) => {
+      const prev = state.pallet.pattern;
       state.pallet.pattern = v;
       syncSeg("#pattern-seg", v, window.Patterns.list.map((x) => x.id));
-      if (v === "manual") {
-        if (!state.pallet.manualCells.length) seedManual();
-        setViewMode("planta");
-      } else if (state.pallet.viewMode === "planta") {
-        setViewMode("pallet");
-      }
+      // a Manual: arranca de la capa que se estaba viendo (p. ej. la opción elegida del Automático)
+      if (v === "manual" && prev !== "manual") copiarAManual(prev);
+      else if (v === "manual" && !state.pallet.manualCells.length) seedManual();
+      // la vista (3D o Planta 2D) queda como estaba; sólo se actualiza el aviso de sólo lectura
       buildViewmodes();
-      refreshPallet();
+      setViewMode(state.pallet.viewMode);
     });
     $("#pattern-seg").classList.add("wrap");
     $("#auto-prev").addEventListener("click", () => { state.pallet.autoIdx--; refreshPallet(true); });
@@ -326,16 +325,23 @@
       refreshPallet();
     });
 
-    // inputs numéricos caja
+    // inputs numéricos caja: se aplican recién con el botón ↻ (o Enter), no en cada milímetro
+    const marcar = marcarMedidas;
+    const aplicarMedidas = () => {
+      if (!medidasPendientes()) return;
+      ["Lext", "Aext", "Hext"].forEach((k) => { state.pallet[k] = parseFloat($("#n-" + k).value) || 0; });
+      state.pallet.overridden = true;
+      $("#sync-note").innerHTML = `<b>Medidas manuales.</b> Editadas a mano (ya no siguen a la pestaña 1).`;
+      const b = $("#dims-upd");
+      b.classList.remove("pend", "gira"); void b.offsetWidth; b.classList.add("gira");
+      refreshPallet();
+    };
     ["Lext", "Aext", "Hext"].forEach((k) => {
       const el = $("#n-" + k);
-      el.addEventListener("input", () => {
-        state.pallet[k] = parseFloat(el.value) || 0;
-        state.pallet.overridden = true;
-        $("#sync-note").innerHTML = `<b>Medidas manuales.</b> Editadas a mano (ya no siguen a la pestaña 1).`;
-        refreshPallet();
-      });
+      el.addEventListener("input", marcar);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter") aplicarMedidas(); });
     });
+    $("#dims-upd").addEventListener("click", aplicarMedidas);
     // inputs pallet
     $("#n-PL").addEventListener("input", () => {
       state.pallet.PL = parseFloat($("#n-PL").value) || 0; state.pallet.key = "custom";
@@ -361,6 +367,15 @@
     renderCfgList();
   }
 
+  // ¿hay medidas de caja escritas que todavía no se aplicaron? (los campos muestran el valor redondeado)
+  function medidasPendientes() {
+    return ["Lext", "Aext", "Hext"].some((k) => {
+      const v = parseFloat($("#n-" + k).value) || 0, cur = state.pallet[k];
+      return v !== cur && v !== Math.round(cur);
+    });
+  }
+  function marcarMedidas() { $("#dims-upd").classList.toggle("pend", medidasPendientes()); }
+
   /* ---------- guardar / cargar configuraciones de paletizado ---------- */
   const CFG_KEY = "vspt_pallet_cfgs";
   function loadCfgs() { try { return JSON.parse(localStorage.getItem(CFG_KEY)) || []; } catch (_) { return []; } }
@@ -380,6 +395,8 @@
       name, pattern: p.pattern, key: p.key, PL: p.PL, PA: p.PA, hPallet: p.hPallet,
       Hestiba: p.Hestiba, Lext: p.Lext, Aext: p.Aext, Hext: p.Hext,
       overridden: p.overridden, alternate: p.alternate, container: p.container, autoIdx: p.autoIdx || 0,
+      manualXf: p.manualXf || "xz",
+      manualCellsB: p.manualCellsB ? p.manualCellsB.map((c) => ({ x: c.x, z: c.z, rot: c.rot })) : null,
       manualCells: p.manualCells.map((c) => ({ x: c.x, z: c.z, rot: c.rot })),
     };
     const list = loadCfgs();
@@ -426,12 +443,14 @@
     p.Hestiba = c.Hestiba; p.Lext = c.Lext; p.Aext = c.Aext; p.Hext = c.Hext;
     p.overridden = c.overridden; p.alternate = c.alternate !== false;
     p.container = c.container || "none";
-    p.autoIdx = c.autoIdx || 0; p.autoKey = [c.PL, c.PA, c.Lext, c.Aext].join("|");
+    p.autoIdx = c.autoIdx || 0; p.manualXf = c.manualXf || "xz";
+    p.manualCellsB = c.manualCellsB ? c.manualCellsB.map((x) => ({ x: x.x, z: x.z, rot: x.rot })) : null; p.editLayer = 0; p.autoKey = [c.PL, c.PA, c.Lext, c.Aext].join("|");
     p.manualCells = (c.manualCells || []).map((x) => ({ x: x.x, z: x.z, rot: x.rot }));
 
     // reflejar en los controles
     $("#n-PL").value = r0(c.PL); $("#n-PA").value = r0(c.PA);
     $("#n-Lext").value = r0(c.Lext); $("#n-Aext").value = r0(c.Aext); $("#n-Hext").value = r0(c.Hext);
+    marcarMedidas();
     $("#r-hp").value = c.hPallet; $("#v-hp").textContent = c.hPallet; paintRange("#r-hp");
     $("#r-est").value = c.Hestiba; $("#v-est").textContent = fmt(c.Hestiba); paintRange("#r-est");
     if (p.overridden) {
@@ -472,6 +491,25 @@
     refreshPallet();
   }
 
+  // copia la capa 1 del patrón `de` al modo manual; las capas pares siguen el mismo
+  // espejo/giro que tenía ese patrón si la capa 2 es un espejo de la 1 (si no, giro de 180°)
+  function copiarAManual(de) {
+    const p = state.pallet, P = window.Patterns;
+    const ctx = { PL: p.PL, PA: p.PA, Lext: p.Lext, Aext: p.Aext,
+      manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx, manualXf: p.manualXf };
+    const A = P.layer(de, 0, ctx), B = P.layer(de, 1, ctx);
+    if (!A.length) { seedManual(); return; }
+    const copia = (cs) => cs.map((c) => ({ x: c.x, z: c.z, rot: c.rot }));
+    p.manualCells = copia(A); p.manualCellsB = null; p.editLayer = 0;
+    const firma = (cs) => cs.map((c) => Math.round(c.x) + "," + Math.round(c.z) + "," + c.rot).sort().join(";");
+    const fB = firma(B);
+    if (!B.length || firma(A) === fB) { p.manualXf = "xz"; p.alternate = false; return; }   // capas iguales (columnas)
+    const xf = ["xz", "x", "z"].find((t) => firma(P.transformar(A, t)) === fB);
+    p.manualXf = xf || "xz";
+    p.alternate = true;
+    if (!xf) p.manualCellsB = copia(B);   // la capa 2 no es un espejo: se guarda tal cual
+  }
+
   function seedManual() {
     const p = state.pallet;
     state.pallet.manualCells = window.Patterns.seedManual({
@@ -494,6 +532,7 @@
     $("#n-Lext").value = r0(lastBox.Lext);
     $("#n-Aext").value = r0(lastBox.Aext);
     $("#n-Hext").value = r0(lastBox.Hext);
+    marcarMedidas();
     $("#sync-note").innerHTML =
       `<b>Sincronizada</b> con la caja de ${lastBox.count} botellas (${lastBox.nl}×${lastBox.na}). ` +
       `Podés sobrescribir las medidas a mano.`;
@@ -514,7 +553,8 @@
       PL: p.PL, PA: p.PA, hPallet: p.hPallet,
       Lext: p.Lext, Aext: p.Aext, Hext: p.Hext,
       Hestiba: p.Hestiba, pattern: p.pattern,
-      manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx,
+      manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx, manualXf: p.manualXf,
+      manualCellsB: p.manualCellsB,
       bottlesPerBox, boxWeight,
     });
 
@@ -527,19 +567,29 @@
     if (activeTab === "pallet") {
       if (p.viewMode === "planta") {
         const ctx = { PL: p.PL, PA: p.PA, Lext: p.Lext, Aext: p.Aext,
-          manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx };
+          manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx, manualXf: p.manualXf,
+          manualCellsB: p.manualCellsB };
+        const xzr = (cs) => cs.map((c) => ({ x: c.x, z: c.z, rot: c.rot }));
+        const dosCapas = p.pattern === "manual" && !!(p.manualCellsB && p.manualCellsB.length);
+        if (!dosCapas) p.editLayer = 0;
+        const enB = dosCapas && p.editLayer === 1;
         const editorCells = p.pattern === "manual"
-          ? p.manualCells
-          : window.Patterns.layer(p.pattern, 0, ctx).map((c) => ({ x: c.x, z: c.z, rot: c.rot }));
+          ? (enB ? p.manualCellsB : p.manualCells)
+          : xzr(window.Patterns.layer(p.pattern, 0, ctx));
+        // punteada: la otra capa (en Automático y en Manual con capa 2 distinta de la 1)
+        let ghost = null;
+        if (p.pattern === "auto") ghost = xzr(window.Patterns.layer("auto", 1, ctx));
+        else if (p.pattern === "manual" && (dosCapas || p.alternate))
+          ghost = xzr(window.Patterns.layer("manual", enB ? 0 : 1, ctx));
         editor.render({
           PL: p.PL, PA: p.PA, Lext: p.Lext, Aext: p.Aext,
           cells: editorCells, alternate: p.alternate,
           editable: p.pattern === "manual",
-          // automático: la capa de arriba se dibuja punteada encima, para ver la traba
-          ghostCells: p.pattern === "auto"
-            ? window.Patterns.layer("auto", 1, ctx).map((c) => ({ x: c.x, z: c.z, rot: c.rot })) : null,
+          ghostCells: ghost, twoLayers: dosCapas, layer: enB ? 1 : 0,
+          onLayer: (i) => { p.editLayer = i; refreshPallet(true); },
+          onDropB: () => { p.manualCellsB = null; p.editLayer = 0; p.alternate = true; refreshPallet(true); },
           onChange: (cells) => {
-            p.manualCells = cells;
+            if (enB) p.manualCellsB = cells; else p.manualCells = cells;
             refreshPallet(true);
           },
           onAlternate: (v) => { p.alternate = v; refreshPallet(true); },
@@ -548,7 +598,7 @@
         palletViz.update(res, {
           Lext: p.Lext, Aext: p.Aext, Hext: p.Hext,
           pattern: p.pattern, viewMode: p.viewMode,
-          manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx,
+          manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx, manualXf: p.manualXf,
           container: contRes, reframe: !skipReframe,
         });
       }

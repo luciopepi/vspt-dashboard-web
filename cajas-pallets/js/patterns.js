@@ -66,6 +66,10 @@
       rot: c.rot,
     }));
   }
+  // espejo de la capa: "x" (izq.↔der.), "z" (adelante↔atrás), "xz" (giro de 180°)
+  function transformar(cells, t) {
+    return cells.map((c) => ({ ...c, x: t.indexOf("x") > -1 ? -c.x : c.x, z: t.indexOf("z") > -1 ? -c.z : c.z }));
+  }
   function rotate180(cells) {
     return cells.map((c) => ({ x: -c.x, z: -c.z, w: c.w, d: c.d, rot: c.rot }));
   }
@@ -87,7 +91,9 @@
     }
     if (id === "manual") {
       const base = fromManual(ctx.manualCells, Lext, Aext);
-      if (ctx.alternate && layerIndex % 2 === 1) return rotate180(base);
+      if (layerIndex % 2 === 1 && ctx.manualCellsB && ctx.manualCellsB.length)
+        return fromManual(ctx.manualCellsB, Lext, Aext);   // capa 2 propia (p. ej. copiada del Automático)
+      if (ctx.alternate && layerIndex % 2 === 1) return transformar(base, ctx.manualXf || "xz");
       return base;
     }
     return best(PL, PA, Lext, Aext).cells;
@@ -149,6 +155,6 @@
       { id: "ladrillo", label: "Ladrillo", sub: "filas" },
       { id: "manual", label: "Manual", sub: "caja a caja" },
     ],
-    grid, best, layer, autoOpcion, seedManual, metrics, fromManual, rotate180,
+    grid, best, layer, autoOpcion, seedManual, metrics, fromManual, rotate180, transformar,
   };
 })();
