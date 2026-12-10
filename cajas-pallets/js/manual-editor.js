@@ -23,6 +23,8 @@
           <button id="ed-clear">Vaciar</button>
           <label class="ed-check"><input type="checkbox" id="ed-mirror" checked>
             <span>Capas pares espejadas</span></label>
+          <label class="ed-check ed-ghost" id="ed-ghost-wrap" style="display:none"><input type="checkbox" id="ed-ghost">
+            <span>Ver capa de arriba (punteada)</span></label>
           <label class="ed-check ed-free"><input type="checkbox" id="ed-free">
             <span>Modo libre (sin restricciones)</span></label>
         </div>
@@ -43,6 +45,15 @@
     let freeMode = false;     // sin restricciones: permite superposición y exceder el pallet
     let drag = null;          // {i, startX, startY, moved}
     let snapGuides = [];      // líneas guía mientras se arrastra
+    // capa de arriba punteada (patrón automático): se puede ocultar; queda guardado en el navegador
+    let showGhost = true;
+    try { showGhost = localStorage.getItem("vspt_ed_ghost") !== "0"; } catch (_) {}
+    host.querySelector("#ed-ghost").checked = showGhost;
+    host.querySelector("#ed-ghost").addEventListener("change", (e) => {
+      showGhost = e.target.checked;
+      try { localStorage.setItem("vspt_ed_ghost", showGhost ? "1" : "0"); } catch (_) {}
+      if (opts) draw();
+    });
 
     /* ---- tools ---- */
     host.querySelectorAll("#ed-tools button").forEach((b) => {
@@ -242,6 +253,7 @@
       if (!drag) cells = (o.cells || []).map((c) => ({ x: c.x, z: c.z, rot: c.rot }));
       host.querySelector("#ed-mirror").checked = o.alternate !== false;
       host.classList.toggle("readonly", !o.editable);
+      host.querySelector("#ed-ghost-wrap").style.display = o.ghostCells ? "" : "none";
       draw();
     }
 
@@ -292,7 +304,7 @@
         s += `</g>`;
       });
       // capa de arriba (patrón automático), punteada encima
-      (opts.ghostCells || []).forEach((c) => {
+      (showGhost && opts.ghostCells || []).forEach((c) => {
         const [w, d] = dims(c.rot);
         s += `<rect x="${c.x - w / 2 + 6}" y="${c.z - d / 2 + 6}" width="${w - 12}" height="${d - 12}" rx="6"
           fill="none" stroke="#D81840" stroke-width="5" stroke-dasharray="14 10" stroke-opacity="0.85" pointer-events="none"/>`;
@@ -313,7 +325,7 @@
       const etaCol = m.eta >= 90 ? "#5c6219" : m.eta >= 75 ? "#8a4e06" : "#D81840";
       readout.innerHTML =
         `<b>${m.count}</b> cajas/capa · η <b style="color:${etaCol}">${m.eta.toFixed(0)}%</b>` +
-        (opts.ghostCells ? ` · <span style="color:#D81840">punteada: capa de arriba</span>` : "") +
+        (opts.ghostCells && showGhost ? ` · <span style="color:#D81840">punteada: capa de arriba</span>` : "") +
         (freeMode ? ` · <b style="color:#8a4e06">modo libre</b>`
           : m.overlap ? ` · <b style="color:#D81840">cajas superpuestas</b>` : "");
     }
