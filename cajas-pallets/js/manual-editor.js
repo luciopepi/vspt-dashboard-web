@@ -291,6 +291,12 @@
           s += `<line x1="${c.x}" y1="${c.z - d * 0.32}" x2="${c.x}" y2="${c.z + d * 0.32}" stroke="#4E1742" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round"/>`;
         s += `</g>`;
       });
+      // capa de arriba (patrón automático), punteada encima
+      (opts.ghostCells || []).forEach((c) => {
+        const [w, d] = dims(c.rot);
+        s += `<rect x="${c.x - w / 2 + 6}" y="${c.z - d / 2 + 6}" width="${w - 12}" height="${d - 12}" rx="6"
+          fill="none" stroke="#D81840" stroke-width="5" stroke-dasharray="14 10" stroke-opacity="0.85" pointer-events="none"/>`;
+      });
       // guías de alineación (mientras se arrastra y hay imán activo)
       snapGuides.forEach((g) => {
         if (g.o === "v")
@@ -307,6 +313,7 @@
       const etaCol = m.eta >= 90 ? "#5c6219" : m.eta >= 75 ? "#8a4e06" : "#D81840";
       readout.innerHTML =
         `<b>${m.count}</b> cajas/capa · η <b style="color:${etaCol}">${m.eta.toFixed(0)}%</b>` +
+        (opts.ghostCells ? ` · <span style="color:#D81840">punteada: capa de arriba</span>` : "") +
         (freeMode ? ` · <b style="color:#8a4e06">modo libre</b>`
           : m.overlap ? ` · <b style="color:#D81840">cajas superpuestas</b>` : "");
     }

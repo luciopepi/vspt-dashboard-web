@@ -257,6 +257,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;
 /* tiny note */
 .note{font-size:11px;color:var(--ink-3);line-height:1.5;margin-top:6px}
 .note b{color:var(--ink-2);font-weight:700}
+.auto-box{margin-top:10px}
+.auto-nav{display:flex;align-items:center;gap:8px}
+.auto-nav span{flex:1;text-align:center;font-size:12px;font-weight:700;color:var(--ink-2)}
+.auto-nav button{width:34px;height:30px;border-radius:8px;border:1px solid var(--line, #ddd);background:transparent;
+  font-size:18px;font-weight:700;color:var(--ink-2);cursor:pointer}
+.auto-nav button:disabled{opacity:.35;cursor:default}
 
 .divlabel{font-size:11px;font-weight:600;color:var(--ink-2);margin-top:-4px;margin-bottom:14px}
 .kbd{display:inline-block;font-size:10px;font-weight:700;background:var(--beige-soft);

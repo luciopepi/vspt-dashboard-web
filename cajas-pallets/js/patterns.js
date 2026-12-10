@@ -80,6 +80,11 @@
       return layerIndex % 2 === 0 ? B.cells : grid(PL, PA, Lext, Aext, other);
     }
     if (id === "ladrillo") return ladrillo(PL, PA, Lext, Aext);
+    if (id === "auto") {
+      const o = autoOpcion(ctx);
+      if (!o) return [];
+      return (layerIndex % 2 === 0 ? o.A : o.B).map((c) => ({ ...c }));
+    }
     if (id === "manual") {
       const base = fromManual(ctx.manualCells, Lext, Aext);
       if (ctx.alternate && layerIndex % 2 === 1) return rotate180(base);
@@ -88,9 +93,20 @@
     return best(PL, PA, Lext, Aext).cells;
   }
 
-  /* --- seed para modo manual: arrancar desde columnas --- */
+  /* --- automático: opción elegida (índice ctx.autoIdx) --- */
+  function autoOpcion(ctx) {
+    if (!window.AutoPack) return null;
+    const r = window.AutoPack.solve(ctx.PL, ctx.PA, ctx.Lext, ctx.Aext);
+    if (!r.options.length) return null;
+    const i = Math.max(0, Math.min(r.options.length - 1, ctx.autoIdx || 0));
+    return r.options[i];
+  }
+
+  /* --- seed para modo manual: arrancar desde la mejor capa automática (o columnas) --- */
   function seedManual(ctx) {
-    return best(ctx.PL, ctx.PA, ctx.Lext, ctx.Aext).cells.map((c) => ({
+    const o = autoOpcion(ctx);
+    const base = o ? o.A : best(ctx.PL, ctx.PA, ctx.Lext, ctx.Aext).cells;
+    return base.map((c) => ({
       x: Math.round(c.x), z: Math.round(c.z), rot: c.rot,
     }));
   }
@@ -127,11 +143,12 @@
 
   window.Patterns = {
     list: [
+      { id: "auto", label: "Automático", sub: "mejor traba" },
       { id: "columnas", label: "Columnas", sub: "alineadas" },
       { id: "trabado", label: "Trabado", sub: "capas" },
       { id: "ladrillo", label: "Ladrillo", sub: "filas" },
       { id: "manual", label: "Manual", sub: "caja a caja" },
     ],
-    grid, best, layer, seedManual, metrics, fromManual, rotate180,
+    grid, best, layer, autoOpcion, seedManual, metrics, fromManual, rotate180,
   };
 })();

@@ -18,8 +18,8 @@
       overridden: false,
       Lext: 244, Aext: 164, Hext: 312,
       key: "americano", PL: 1200, PA: 1000, hPallet: 145,
-      Hestiba: 1450, pattern: "trabado", container: "none", viewMode: "pallet",
-      manualCells: [], alternate: true,
+      Hestiba: 1450, pattern: "auto", container: "none", viewMode: "pallet",
+      manualCells: [], alternate: true, autoIdx: 0, autoKey: "",
     },
   };
   let lastBox = null;
@@ -299,6 +299,7 @@
       value: p.id, label: p.label, sub: p.sub,
     })), () => state.pallet.pattern, (v) => {
       state.pallet.pattern = v;
+      syncSeg("#pattern-seg", v, window.Patterns.list.map((x) => x.id));
       if (v === "manual") {
         if (!state.pallet.manualCells.length) seedManual();
         setViewMode("planta");
@@ -309,6 +310,8 @@
       refreshPallet();
     });
     $("#pattern-seg").classList.add("wrap");
+    $("#auto-prev").addEventListener("click", () => { state.pallet.autoIdx--; refreshPallet(true); });
+    $("#auto-next").addEventListener("click", () => { state.pallet.autoIdx++; refreshPallet(true); });
 
     seg($("#cont-seg"), [
       { value: "none", label: "Ninguno" },
@@ -376,7 +379,7 @@
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
       name, pattern: p.pattern, key: p.key, PL: p.PL, PA: p.PA, hPallet: p.hPallet,
       Hestiba: p.Hestiba, Lext: p.Lext, Aext: p.Aext, Hext: p.Hext,
-      overridden: p.overridden, alternate: p.alternate, container: p.container,
+      overridden: p.overridden, alternate: p.alternate, container: p.container, autoIdx: p.autoIdx || 0,
       manualCells: p.manualCells.map((c) => ({ x: c.x, z: c.z, rot: c.rot })),
     };
     const list = loadCfgs();
@@ -423,6 +426,7 @@
     p.Hestiba = c.Hestiba; p.Lext = c.Lext; p.Aext = c.Aext; p.Hext = c.Hext;
     p.overridden = c.overridden; p.alternate = c.alternate !== false;
     p.container = c.container || "none";
+    p.autoIdx = c.autoIdx || 0; p.autoKey = [c.PL, c.PA, c.Lext, c.Aext].join("|");
     p.manualCells = (c.manualCells || []).map((x) => ({ x: x.x, z: x.z, rot: x.rot }));
 
     // reflejar en los controles
@@ -499,13 +503,18 @@
   function refreshPallet(skipReframe) {
     const p = state.pallet;
     const bottlesPerBox = lastBox ? lastBox.count : 6;
+    // automático: opción elegida, que vuelve a la mejor cuando cambian las medidas
+    const autoKey = [p.PL, p.PA, p.Lext, p.Aext].join("|");
+    if (autoKey !== p.autoKey) { p.autoKey = autoKey; p.autoIdx = 0; }
+    const autoRes = p.pattern === "auto" && window.AutoPack ? window.AutoPack.solve(p.PL, p.PA, p.Lext, p.Aext) : null;
+    if (autoRes) p.autoIdx = Math.max(0, Math.min(Math.max(0, autoRes.options.length - 1), p.autoIdx));
     const boxWeight = lastBox ? lastBox.weight : 8;
 
     const res = E.computePallet({
       PL: p.PL, PA: p.PA, hPallet: p.hPallet,
       Lext: p.Lext, Aext: p.Aext, Hext: p.Hext,
       Hestiba: p.Hestiba, pattern: p.pattern,
-      manualCells: p.manualCells, alternate: p.alternate,
+      manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx,
       bottlesPerBox, boxWeight,
     });
 
@@ -513,11 +522,12 @@
     const contRes = E.computeContainer(contDef, res, p);
 
     drawPalletResults(res, contRes, p);
+    drawAutoBox(autoRes, p);
 
     if (activeTab === "pallet") {
       if (p.viewMode === "planta") {
         const ctx = { PL: p.PL, PA: p.PA, Lext: p.Lext, Aext: p.Aext,
-          manualCells: p.manualCells, alternate: p.alternate };
+          manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx };
         const editorCells = p.pattern === "manual"
           ? p.manualCells
           : window.Patterns.layer(p.pattern, 0, ctx).map((c) => ({ x: c.x, z: c.z, rot: c.rot }));
@@ -525,6 +535,9 @@
           PL: p.PL, PA: p.PA, Lext: p.Lext, Aext: p.Aext,
           cells: editorCells, alternate: p.alternate,
           editable: p.pattern === "manual",
+          // automático: la capa de arriba se dibuja punteada encima, para ver la traba
+          ghostCells: p.pattern === "auto"
+            ? window.Patterns.layer("auto", 1, ctx).map((c) => ({ x: c.x, z: c.z, rot: c.rot })) : null,
           onChange: (cells) => {
             p.manualCells = cells;
             refreshPallet(true);
@@ -535,7 +548,7 @@
         palletViz.update(res, {
           Lext: p.Lext, Aext: p.Aext, Hext: p.Hext,
           pattern: p.pattern, viewMode: p.viewMode,
-          manualCells: p.manualCells, alternate: p.alternate,
+          manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx,
           container: contRes, reframe: !skipReframe,
         });
       }
@@ -552,7 +565,10 @@
 
     $("#pallet-stage-title").textContent = `${fmt(res.total)} cajas · ${res.Nalto} capas`;
     $("#p-total").textContent = fmt(res.total);
-    if (p.pattern === "trabado" && res.perLayerA !== res.perLayerB) {
+    if (p.pattern === "auto" && res.Nalto >= 2 && res.perLayerA !== res.perLayerB) {
+      $("#p-total-sub").textContent =
+        `Automático: ${res.perLayerA}/capa impar · ${res.perLayerB}/capa par × ${res.Nalto} capas`;
+    } else if (p.pattern === "trabado" && res.perLayerA !== res.perLayerB) {
       $("#p-total-sub").textContent =
         `Trabado: ${res.perLayerA}/capa impar · ${res.perLayerB}/capa par × ${res.Nalto} capas`;
     } else {
@@ -618,6 +634,31 @@
     } else {
       cb.style.display = "none";
     }
+  }
+
+  /* ---------- patrón automático: opciones y traba ---------- */
+  function drawAutoBox(r, p) {
+    const box = $("#auto-box");
+    if (!r) { box.style.display = "none"; return; }
+    box.style.display = "block";
+    const n = r.options.length, i = p.autoIdx;
+    $("#auto-prev").disabled = i <= 0;
+    $("#auto-next").disabled = i >= n - 1;
+    if (!n) {
+      $("#auto-lbl").textContent = "Sin opciones";
+      $("#auto-info").innerHTML = "La caja no entra en el pallet.";
+      return;
+    }
+    const o = r.options[i];
+    const pct = (v) => Math.round(v * 100) + "%";
+    $("#auto-lbl").textContent = `Opción ${i + 1} de ${n}`;
+    const menos = o.count < r.count
+      ? ` <b style="color:var(--orange)">Con 1 caja menos por capa (${o.count} en vez de ${r.count}) para trabar mejor.</b>` : "";
+    $("#auto-info").innerHTML =
+      `<b>${o.count} cajas/capa</b> (máximo posible: ${r.count}) · traba <b>${pct(o.traba)}</b> ` +
+      `(cajas con ≥ 25 % de la base sobre una segunda caja) · apoyo mínimo <b>${pct(o.minSup)}</b>.${menos}<br>` +
+      `Cajas al borde del pallet; si sobra lugar, el hueco queda adentro. ` +
+      `Probadas ${fmt(r.capas)} capas y ${fmt(r.pares)} combinaciones en ${r.ms} ms.`;
   }
 
   /* =========================================================

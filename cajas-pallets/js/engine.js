@@ -101,7 +101,7 @@
     const Hestiba = p.Hestiba;
     const pattern = p.pattern;
     const P = window.Patterns;
-    const ctx = { PL, PA, Lext, Aext, manualCells: p.manualCells, alternate: p.alternate !== false };
+    const ctx = { PL, PA, Lext, Aext, manualCells: p.manualCells, alternate: p.alternate !== false, autoIdx: p.autoIdx || 0 };
 
     // capa primaria + métricas
     const layer0 = P.layer(pattern, 0, ctx);
