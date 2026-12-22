@@ -266,6 +266,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;
 .upd-btn.pend{background:var(--wine);border-color:var(--wine);color:#fff;box-shadow:0 0 0 3px rgba(216,24,64,.18)}
 .upd-btn.gira svg{animation:updGira .5s ease}
 @keyframes updGira{to{transform:rotate(360deg)}}
+.aviso-3d{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);max-width:320px;text-align:center;
+  font-size:13px;font-weight:600;line-height:1.5;color:var(--ink-2)}
+.aviso-3d:empty{display:none}
+.aviso-3d button{display:block;margin:10px auto 0;padding:8px 16px;border-radius:8px;background:var(--purple);color:#fff;
+  font-size:12px;font-weight:700;cursor:pointer}
 .auto-box{margin-top:10px}
 .auto-nav{display:flex;align-items:center;gap:8px}
 .auto-nav span{flex:1;text-align:center;font-size:12px;font-weight:700;color:var(--ink-2)}

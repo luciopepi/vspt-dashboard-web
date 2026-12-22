@@ -102,6 +102,7 @@
       <div class="stage-badge"><span class="t">Caja FEFCO 0201</span>
         <span class="s" id="box-stage-title">6 botellas · 2×3</span></div>
       <canvas class="stage" id="box-canvas"></canvas>
+      <div class="aviso-3d"></div>
       <div class="stage-hint">Arrastrar para rotar · rueda para zoom</div>
     </div>
 
@@ -226,6 +227,7 @@
       <div class="viewmodes" id="viewmodes" style="display:none"></div>
       <div class="readonly-banner" id="ro-banner">Cambiá el patrón a «Manual» para editar la capa</div>
       <canvas class="stage" id="pallet-canvas"></canvas>
+      <div class="aviso-3d"></div>
       <div class="stage-hint">Arrastrar para rotar · rueda para zoom</div>
       <div class="editor-overlay" id="layer-editor"></div>
     </div>
@@ -287,8 +289,7 @@
 
 </div>
 
-<script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
-<script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<!-- three.js (3D) lo pide js/app.js (cargarTresD), con respaldo: si no llega, la app anda igual sin el 3D -->
 <script src="js/bottles.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/autopack.js"></script>

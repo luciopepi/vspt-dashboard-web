@@ -734,12 +734,67 @@
     }
   }
 
-  function init() {
-    boxStage = window.SceneKit.createStage($("#box-canvas"), {});
-    palletStage = window.SceneKit.createStage($("#pallet-canvas"), {});
-    boxViz = window.BoxViz.create(boxStage);
-    palletViz = window.PalletViz.create(palletStage);
+  /* ---------- librería 3D (three.js): externa, con respaldo ----------
+     La app arranca sin esperarla (controles, cálculo y Planta 2D) y el 3D se suma cuando llega.
+     Antes era un <script> fijo a un solo servidor: si no respondía, quedaba toda la página muerta. */
+  const FUENTES_3D = ["https://cdn.jsdelivr.net/npm/three@0.128.0/", "https://unpkg.com/three@0.128.0/"];
+  function cargarScript(url) {
+    return new Promise((ok, mal) => {
+      const s = document.createElement("script");
+      const fin = (f, v) => { clearTimeout(reloj); s.onload = s.onerror = null; f(v); };
+      const reloj = setTimeout(() => { fin(mal, new Error("sin respuesta: " + url)); s.remove(); }, 10000);
+      s.onload = () => fin(ok);
+      s.onerror = () => fin(mal, new Error("no cargó: " + url));
+      s.src = url;
+      document.head.appendChild(s);
+    });
+  }
+  async function cargarTresD() {
+    aviso3D("Cargando la vista 3D…");
+    for (const base of FUENTES_3D) {
+      try {
+        if (!window.THREE) await cargarScript(base + "build/three.min.js");
+        if (!window.THREE.OrbitControls) await cargarScript(base + "examples/js/controls/OrbitControls.js");
+        break;
+      } catch (err) { console.warn("3D:", err.message); }
+    }
+    if (!window.THREE || !window.THREE.OrbitControls) {
+      aviso3D("No se pudo cargar la vista 3D. El cálculo y la Planta 2D funcionan igual.", true);
+      return;
+    }
+    try { conectar3D(); aviso3D(""); }
+    catch (err) {
+      console.error(err);
+      sin3D();
+      aviso3D("Este navegador no pudo iniciar la vista 3D. El cálculo y la Planta 2D funcionan igual.");
+    }
+  }
+  function aviso3D(texto, reintentar) {
+    $$(".aviso-3d").forEach((el) => {
+      el.textContent = texto;
+      if (!reintentar) return;
+      const b = document.createElement("button");
+      b.textContent = "Reintentar";
+      b.addEventListener("click", cargarTresD);
+      el.appendChild(b);
+    });
+  }
+  function sin3D() {   // escenas vacías mientras no está la librería
+    const nada = () => {};
+    boxStage = palletStage = { start: nada, stop: nada, resize: nada };
+    boxViz = palletViz = { update: nada, reframe: nada };
+  }
+  function conectar3D() {
+    const bs = window.SceneKit.createStage($("#box-canvas"), {});
+    const ps = window.SceneKit.createStage($("#pallet-canvas"), {});
+    const bv = window.BoxViz.create(bs), pv = window.PalletViz.create(ps);
+    boxStage = bs; palletStage = ps; boxViz = bv; palletViz = pv;
+    boxViz.update(lastBox, { e: state.box.e, snap: true });
+    switchTab(activeTab);
+  }
 
+  function init() {
+    sin3D();
     buildBoxControls();
     buildPalletControls();
 
@@ -749,10 +804,10 @@
     const b0 = E.computeBox(Object.assign({}, state.box));
     b0.glass = state.box.glass;
     lastBox = b0;
-    boxViz.update(b0, { e: state.box.e, snap: true });
     paintRange("#r-hp"); paintRange("#r-est");
     refreshBox();
-    if (activeTab === "pallet") { switchTab("pallet"); } else { boxStage.start(); }
+    switchTab(activeTab);
+    cargarTresD();
   }
 
   function r0(n) { return Math.round(n); }
