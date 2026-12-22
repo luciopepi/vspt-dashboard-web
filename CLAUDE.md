@@ -124,3 +124,6 @@ Reglas para el HTML:
       activarlo y "Reintentar 3D". En Cajas y Pallets se ve un 3D simple en canvas (`scene-kit.js`) y todo sigue andando.
     - Cajas y Pallets usa three r147 (jsdelivr, respaldo unpkg) y un solo contexto WebGL para las dos vistas. No sumar JS
       sin agregarlo a `CAJAS_ARCHIVOS` del 09.
+    - La botella de Cajas y Pallets es Colón Selecto (Malbec en vidrio verde, Chardonnay en vidrio blanco): silueta (`HOMBRO`) y
+      etiqueta en trazos vectoriales (`CS`, `lienzoEtiqueta` en `scene-kit.js`) redibujados de la foto del producto. No se sube la
+      foto (el repo es público). La usan los dos motores: un cambio en la etiqueta se ve en el realista y en el simple.

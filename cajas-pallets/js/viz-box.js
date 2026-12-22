@@ -125,7 +125,7 @@
       const dx = stage.camera.position.x - stage.controls.target.x, dz = stage.camera.position.z - stage.controls.target.z, q = Math.hypot(dx, dz) || 1;
       let vivo = false;
       lados.forEach((l) => {
-        l.op.set((l.nx * dx + l.nz * dz) / q > 0.12 ? 0.05 : 1);
+        l.op.set((l.nx * dx + l.nz * dz) / q > 0.12 ? 0.025 : 1);
         if (!l.op.quieto) { l.op.step(0.16); if (Math.abs(l.op.value - l.op.target) < 0.01) l.op.jump(l.op.target); vivo = true; }
         const o = l.op.value, opaca = o > 0.97;
         l.mats.concat(l.lisa || [], l.canto || []).forEach((m) => { m.opacity = o; m.depthWrite = opaca; if (m.transparent === opaca) { m.transparent = !opaca; m.needsUpdate = true; } });

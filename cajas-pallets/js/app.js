@@ -133,7 +133,7 @@
     oc.value = "custom"; oc.textContent = "Medidas a mano (sliders)";
     ogc.appendChild(oc); sel.appendChild(ogc);
 
-    const valid = (state.box.preset in E.BOTTLES) ? state.box.preset : Object.keys(E.BOTTLES)[0];
+    const valid = (state.box.preset in E.BOTTLES) ? state.box.preset : E.BOTTLES["00027909"] ? "00027909" : Object.keys(E.BOTTLES)[0];   // al abrir: Suyai/Nevada verde con rosca (mismas medidas que la primera del catálogo)
     setBottleState(valid, false);
     sel.value = valid;
     sel.addEventListener("change", () => setBottleState(sel.value, true));
