@@ -112,3 +112,15 @@ Reglas para el HTML:
     Buscador, "Por día de la semana" y "Detalle por fecha" (`busVolumenHTML`: días trabajados, cajas, C9L,
     botellas, horas de producción y de paro). Las horas extra se traen sólo con el botón "+ Horas extra"
     (`?tabla=he` por `pedirJson`, a demanda; son de toda la planta).
+16. **3D realista y liviano (22-dic, Cajas y Pallets, Planta 3D y la pestaña Planta 3D de Mantenimiento, sin pedidos
+    nuevos).** El motor de Planta 3D está copiado en `Dashboard_planta3d.html` y `Dashboard_mantenimiento.html`
+    (three 0.160): **un cambio en uno va también en el otro**.
+    - Una sola malla por equipo: el color sale de `P3.uni` según el atributo `rol` de cada vértice (`p3MatPieza`), no de
+      un material por pieza. De ~1.340 llamadas de dibujo a ~360. No volver a un material por pieza.
+    - Quieto no dibuja nada: sólo se dibuja con `P3.dirty` (`p3SeMovio` compara la cámara; el aviso "change" de
+      OrbitControls con cámara ortográfica salta en cada cuadro y no sirve). Las sombras se rehacen sólo si algo se movió.
+    - `S.cam` (ortográfica) es la de los controles; se dibuja, se toca y se ubican las etiquetas con `S.ojo` (`p3Ojo`).
+    - Sin WebGL (aceleración por hardware apagada, controlador, política del equipo) pasa al plano 2D con el motivo, cómo
+      activarlo y "Reintentar 3D". En Cajas y Pallets se ve un 3D simple en canvas (`scene-kit.js`) y todo sigue andando.
+    - Cajas y Pallets usa three r147 (jsdelivr, respaldo unpkg) y un solo contexto WebGL para las dos vistas. No sumar JS
+      sin agregarlo a `CAJAS_ARCHIVOS` del 09.

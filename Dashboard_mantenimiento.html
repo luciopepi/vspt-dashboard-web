@@ -194,6 +194,7 @@
   .p3-edit{position:absolute;left:10px;right:56px;top:10px;z-index:3;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--vspt-orange);border-radius:9px;padding:7px 10px}
   .p3-stage.con-aviso .p3-edit{top:62px}
   .p3-aviso{position:absolute;left:10px;right:56px;top:10px;z-index:3;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--warn);border-radius:9px;padding:7px 10px;font-size:12px}
+  .p3-aviso summary{cursor:pointer;font-weight:700;margin-top:3px} .p3-aviso ol{margin:4px 0 4px 18px} .p3-aviso details{max-width:560px}
   .p3-stage canvas.p2{cursor:grab}
   .p3-full{position:absolute;top:10px;right:10px;z-index:4;width:36px;height:36px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25)}
   .p3-full:hover{border-color:var(--accent)}
@@ -1170,22 +1171,22 @@ function p3Aviso() {
   const ver = !!p3SinGL && !(p3.vista === 'top' && P3_CELU);
   st.classList.toggle('con-aviso', ver);
   if (!ver) { if (a) a.remove(); return; }
-  if (!a) { a = document.createElement('div'); a.id = 'p3aviso'; a.className = 'p3-aviso'; a.setAttribute('role', 'status'); st.appendChild(a); }
-  a.innerHTML = `<span>${esc(p3SinGL)} Se muestra el plano 2D.</span><button class="btn sm" id="p3Re3d" type="button">Reintentar 3D</button>`;
+  if (!a) { a = document.createElement('div'); a.id = 'p3aviso'; a.className = 'p3-aviso glass'; a.setAttribute('role', 'status'); ($('#p3bar') || st).appendChild(a); }
+  const como = p3SinGL.startsWith('El 3D se interrumpió') ? '' : `<details><summary>Cómo activarlo</summary>
+    <ol><li>Chrome o Edge: menú ⋮ → Configuración → Sistema.</li><li>Activar «Usar aceleración por hardware (o de gráficos) cuando esté disponible».</li><li>Tocar «Reiniciar» y volver a abrir el tablero.</li></ol>
+    Si ya está activada: cerrar todas las ventanas del navegador y abrirlo de nuevo. Si sigue igual, pedir a Sistemas que actualice el controlador de video.${p3GLMotivo ? `<div class="muted">Dice el navegador: ${esc(p3GLMotivo)}</div>` : ''}</details>`;
+  a.innerHTML = `<div><span>${esc(p3SinGL)} Se muestra el plano 2D.</span>${como}</div><button class="btn sm" id="p3Re3d" type="button">Reintentar 3D</button>`;
   $('#p3Re3d').onclick = () => { p3SinGL = ''; if (P3 && P3.renderer.getContext().isContextLost()) p3Descartar(); p3Motor(); };
 }
-// El plano del DWG lo usan el 3D y el 2D: se baja una sola vez.
-let p3PlanoProm = null;
-const p3CargarPlano = () => p3PlanoProm || (p3PlanoProm = fetch(P3_PLANO)
-  .then(r => { if (!r.ok) throw new Error('no se encontró el plano (' + r.status + ')'); return r.json(); })
-  .catch(e => { p3PlanoProm = null; throw e; }));
 async function p3Iniciar() {
   if (p3Iniciar.corriendo) return;
   p3Iniciar.corriendo = true;
   const m = $('#p3msg'); if (m) { m.hidden = false; m.textContent = 'Cargando el plano 3D…'; }
   try {
-    const [T, OC, RE, plano] = await Promise.all([import('three'), import('three/addons/controls/OrbitControls.js'), import('three/addons/environments/RoomEnvironment.js'), p3CargarPlano()]);
-    p3Crear(T, OC.OrbitControls, plano, RE.RoomEnvironment);
+    // primero se prueba si el navegador da 3D: si no, se avisa sin bajar nada
+    const gl = p3ContextoGL(); if (!gl) throw Object.assign(new Error('Este navegador no pudo iniciar los gráficos 3D (WebGL).'), { sinGL: true });
+    const [T, OC, plano] = await Promise.all([import('three'), import('three/addons/controls/OrbitControls.js'), p3CargarPlano()]);
+    p3Crear(T, OC.OrbitControls, plano, gl);
     if (view === 'planta' && !CG && !p3Es2D()) p3Montar();
   } catch (e) {
     P3 = null;
@@ -1195,6 +1196,313 @@ async function p3Iniciar() {
     if (m2) { m2.hidden = false; m2.innerHTML = `No se pudo abrir el plano 3D: ${esc(e.message)}<br><br><button class="btn" id="p3Re">Reintentar</button>`; $('#p3Re').onclick = () => p3Iniciar(); }
   } finally { p3Iniciar.corriendo = false; }
 }
+// Pide el 3D al navegador: primero con bordes suaves y, si no se puede, en la versión más liviana. null: no hay.
+let p3GLMotivo = '';
+function p3ContextoGL() {
+  p3GLMotivo = '';
+  for (const op of [{ antialias: !P3_CELU }, { antialias: false, powerPreference: 'low-power' }]) for (const tipo of ['webgl2', 'webgl']) {
+    const cv = document.createElement('canvas'); let gl = null;
+    cv.addEventListener('webglcontextcreationerror', e => { p3GLMotivo = e.statusMessage || p3GLMotivo; });
+    try { gl = cv.getContext(tipo, { alpha: false, stencil: false, ...op }); } catch (e) { p3GLMotivo = p3GLMotivo || e.message; }
+    if (gl && !gl.isContextLost()) {
+      const inf = gl.getExtension('WEBGL_debug_renderer_info'), placa = String(gl.getParameter(inf ? inf.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+      return { cv, gl, placa, lento: /swiftshader|llvmpipe|basic render|software/i.test(placa) };   // lento: sin placa de video, dibuja el procesador
+    }
+  }
+  return null;
+}
+function p3Crear(T, OrbitControls, plano, ctx) {
+  const chico = P3_CELU, lento = ctx.lento;
+  let renderer;
+  try { renderer = new T.WebGLRenderer({ canvas: ctx.cv, context: ctx.gl }); }
+  catch (e) { p3GLMotivo = e.message; throw Object.assign(new Error('Este navegador no pudo iniciar los gráficos 3D (WebGL).'), { sinGL: true }); }
+  // Si el navegador corta el 3D, se pasa al plano 2D con un cartel para reintentar.
+  renderer.domElement.addEventListener('webglcontextlost', () => { if (!P3 || P3.renderer !== renderer) return; p3SinGL = 'El 3D se interrumpió en este equipo.'; if (view === 'planta' && !CG) p3Motor(); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => { if (P3 && P3.renderer === renderer) P3.dirty = P3.sombra = true; });
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;   // sólo si algo se movió
+  // cam: la que manejan los controles (medida en metros y zoom). ojo: la que dibuja, en perspectiva y equivalente (p3Ojo).
+  const scene = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 600), ojo = new T.PerspectiveCamera(P3_FOV, 1, 1, 300);
+  const controls = new OrbitControls(cam, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true;
+  controls.maxPolarAngle = Math.PI * 0.46; controls.minZoom = 0.6; controls.maxZoom = 14;
+  const hemi = new T.HemisphereLight(0xffffff, 0xb9aa9a, 0.5), sol = new T.DirectionalLight(0xfff4e6, 2.4), N = chico || lento ? 1024 : 2048;
+  sol.castShadow = true; sol.shadow.mapSize.set(N, N); sol.shadow.camera.near = 5; sol.shadow.camera.far = 150; sol.shadow.bias = -0.0003;
+  scene.add(hemi, sol, sol.target);
+  const pxMax = Math.min(devicePixelRatio || 1, chico ? 1.5 : 2);
+  P3 = { T, renderer, scene, cam, ojo, controls, hemi, sol, plano, maq: new Map(), cintas: [], picks: [], etiq: new Map(),
+         ray: new T.Raycaster(), ptr: new T.Vector2(), piso: new T.Plane(new T.Vector3(0, 1, 0), 0), dirty: true, sombra: true, anim: null, reloj: 14, chico, lento,
+         niveles: [pxMax, pxMax * 0.8, pxMax * 0.62, pxMax * 0.48], nivel: lento ? 3 : 0, px: 0, media: 16, nc: 0, tDib: 0, det: -1, semi: 25, dist: 100, dir: new T.Vector3(0, 1, 0) };
+  p3Paleta(); p3Nave();
+  p3Piso(); p3Estructura(); p3Sincronizar(); p3Punteros(); p3Tema();
+  if (!p3Crear.bucle) { p3Crear.bucle = true; (function bucle() { requestAnimationFrame(bucle); p3Cuadro(); })(); }   // uno solo aunque se rearme la escena
+}
+function p3Medir() {
+  const S = P3, st = $('#p3stage'); if (!S || !st) return;
+  const w = st.clientWidth || 800, h = st.clientHeight || 500, a = w / h, H = Math.max(25, 31 / a);
+  S.w = w; S.h = h; p3Px(S.niveles[S.nivel]); S.renderer.setSize(w, h, false);
+  Object.assign(S.cam, { left: -H * a, right: H * a, top: H, bottom: -H }); S.cam.updateProjectionMatrix(); S.dirty = true;
+}
+function p3Px(px) { const S = P3; if (Math.abs(px - S.px) < 0.01) return; S.px = px; S.renderer.setPixelRatio(px); }
+function p3Cuadro() {
+  const S = P3; if (!S || view !== 'planta' || CG || !S.renderer.domElement.isConnected || !S.renderer.domElement.clientWidth) return;
+  // contexto perdido: no se dibuja (three.js fallaría al compilar) y se pasa al plano 2D sin esperar el evento
+  if (S.renderer.getContext().isContextLost()) { if (!p3SinGL) { p3SinGL = 'El 3D se interrumpió en este equipo.'; p3Motor(); } return; }
+  const ahora = performance.now();
+  if (S.anim) {
+    const a = S.anim, t = Math.min(1, (ahora - a.t0) / 1000), k = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    S.cam.position.lerpVectors(a.de, a.a, k); S.controls.target.lerpVectors(a.tDe, a.tA, k);
+    S.cam.zoom = a.z0 * Math.pow(a.z1 / a.z0, k); S.cam.updateProjectionMatrix();
+    if (t >= 1) S.anim = null;
+    S.dirty = true;
+  }
+  // línea en marcha: avanza el reloj y mueve todo (en celulares y sin placa de video, menos cuadros por segundo)
+  const dt = Math.min(0.1, (ahora - (S.tPrev || ahora)) / 1000); S.tPrev = ahora;
+  if (p3.marcha) {
+    S.reloj += dt;
+    if (ahora - (S.tMar || 0) > (S.lento ? 90 : S.chico ? 30 : 0)) { p3MarchaCuadro(S.reloj); S.tMar = ahora; S.dirty = true; S.nMar = (S.nMar || 0) + 1; if (S.nMar % (S.lento ? 12 : 3) === 0) S.sombra = true; }
+  }
+  S.controls.update(); if (p3SeMovio()) S.dirty = true;
+  if (S.contacto && S.contacto.sucio && !S.arrastra) p3Contacto();
+  if (!S.dirty) {   // quieto: un último cuadro a toda la resolución y no se dibuja más
+    if (!S.nitido && ahora - S.tDib > 220) { S.nitido = true; if (S.px < S.niveles[0]) { p3Px(S.niveles[0]); p3Dibujar(); } }
+    return;
+  }
+  S.dirty = false; S.nitido = false; p3Px(S.niveles[S.nivel]);
+  // si el equipo no llega a dibujar fluido, baja la resolución mientras hay movimiento
+  const d = ahora - S.tDib; S.tDib = ahora;
+  if (d < 250) { S.media += (d - S.media) * 0.12; if (++S.nc > 18 && S.media > (S.chico ? 48 : 36) && S.nivel < 3) { S.nivel++; S.nc = 0; S.media = 20; } }
+  p3Dibujar();
+}
+// Los controles de three.js 0.160 avisan "cambio" en cada cuadro con una cámara sin perspectiva: la planta se redibujaba
+// 60 veces por segundo sin que nadie la tocara. Se compara la cámara y se dibuja sólo si se movió de verdad.
+function p3SeMovio() {
+  const S = P3, c = S.cam, t = S.controls.target, u = S.ult || (S.ult = { p: new S.T.Vector3(), t: new S.T.Vector3(), z: 0 });
+  if (u.p.distanceToSquared(c.position) < 1e-6 && u.t.distanceToSquared(t) < 1e-6 && Math.abs(u.z / c.zoom - 1) < 1e-4) return false;
+  u.p.copy(c.position); u.t.copy(t); u.z = c.zoom; return true;
+}
+function p3Dibujar() {
+  const S = P3;
+  p3Ojo(); p3Detalle(); p3SombraEncuadre();
+  S.renderer.shadowMap.needsUpdate = S.sombra; S.sombra = false;
+  S.renderer.render(S.scene, S.ojo); p3Etiquetas();
+}
+// ── cámara que dibuja ──
+// Los controles trabajan con una cámara sin perspectiva (metros y zoom: encuadres, vista de inicio, arrastre). La que
+// dibuja es una en perspectiva que ve lo mismo en el punto del centro; mirando desde arriba casi no tiene fuga, para leer el plano.
+const P3_FOV = 26;
+const p3Fov = sen => { const k = Math.max(0, Math.min(1, (sen - 0.86) / 0.13)); return P3_FOV + (4 - P3_FOV) * k * k * (3 - 2 * k); };
+function p3Ojo() {
+  const S = P3, c = S.cam, o = S.ojo, dir = S.dir.copy(c.position).sub(S.controls.target).normalize();
+  const fov = p3Fov(dir.y), semi = c.top / c.zoom, d = semi / Math.tan(fov * Math.PI / 360);
+  o.fov = fov; o.aspect = c.right / c.top; o.near = Math.max(0.25, d - 90); o.far = d + 110;
+  o.position.copy(S.controls.target).addScaledVector(dir, d); o.quaternion.copy(c.quaternion);
+  o.updateProjectionMatrix(); o.updateMatrixWorld(true);
+  S.semi = semi; S.dist = d;
+  const tan = Math.tan(fov * Math.PI / 360);
+  S.lineas.material.uniforms.uPx.value = 2 * tan / (S.h * S.px);
+  S.lineas.geometry.instanceCount = semi < 17 ? S.lineas.userData.todas : S.lineas.userData.base;   // de lejos los textos del plano no se leen: no se dibujan
+  S.lineas.material.uniforms.uA.value = Math.max(0.5, Math.min(1, semi / 11));   // de cerca, el dibujo del plano queda más suave
+  S.brillos.material.size = 2.5 / tan;
+}
+// Botellas con más detalle y su sombra sólo de cerca.
+function p3Detalle() {
+  const S = P3, n = S.semi < 8 ? 1 : 0; if (n === S.det) return;
+  S.det = n; S.sombra = true;
+  S.scene.traverse(o => { if (o.userData.bot) { o.geometry = p3GeoBot(o.userData.bot, n); o.castShadow = n === 1; } });
+}
+// La sombra cubre lo que se ve: de cerca, más nítida.
+function p3SombraEncuadre() {
+  const S = P3, q = S.controls.target, asp = S.cam.right / S.cam.top;
+  const nec = Math.hypot(S.semi * asp, S.semi / Math.max(0.4, S.dir.y)) * 1.25 + 2, R = [9, 14, 21, 30].find(r => r >= nec) || 43, p = R / 5;
+  const cx = R === 43 ? P3_CX : Math.round(q.x / p) * p, cz = R === 43 ? P3_CZ : Math.round(q.z / p) * p, k = [R, cx, cz].join();
+  if (k === S.kSombra) return;
+  S.kSombra = k; S.sombra = true;
+  const sh = S.sol.shadow;
+  S.sol.target.position.set(cx, 0, cz); S.sol.position.set(cx - 38, 54, cz - 14); S.sol.target.updateMatrixWorld(); S.sol.updateMatrixWorld();
+  Object.assign(sh.camera, { left: -R, right: R, top: R, bottom: -R }); sh.camera.updateProjectionMatrix();
+  sh.normalBias = 2 * R / sh.mapSize.x * 1.4; sh.radius = R > 25 ? 1.6 : 2.6;
+}
+
+// ── materiales: una paleta para toda la planta ──
+// Cada pieza tiene un rol (chapa, acero, goma, vidrio…). Las piezas fijas de un equipo se unen en una sola malla y el
+// color, el brillo y el metal de cada una salen de esta paleta, en el sombreador: con el mismo dibujo se pasó de unas
+// 1.300 llamadas por cuadro a menos de 300. El sombreador agrega el acero cepillado, los cantos matados, la suciedad y
+// la oscuridad cerca del piso, y el brillo del vidrio.
+const P3_PBR = {   // brillo (0 espejo · 1 mate), metal, cepillado, tipo (0 común · 1 vidrio de botella · 2 cinta · 3 con dibujo)
+  body: [0.33, 0.88, 1, 0], steel: [0.24, 0.95, 0.9, 0], trim: [0.4, 0.2, 0, 0], accent: [0.42, 0.05, 0, 0], wood: [0.86, 0, 0, 0], glass: [0.1, 0, 0, 1], card: [0.9, 0, 0, 0],
+  bottle: [0.08, 0, 0, 1], dark: [0.55, 0.1, 0, 0], screen: [0.15, 0, 0, 3], belt: [0.42, 0.55, 0, 2], vacia: [0.07, 0, 0, 1], frame: [0.45, 0.3, 0, 0], handle: [0.45, 0, 0, 0],
+  panel: [0.45, 0.35, 0.3, 0], red: [0.36, 0, 0, 0], blue: [0.4, 0, 0, 0], white: [0.5, 0, 0, 0], tape: [0.35, 0, 0, 0], vino: [0.06, 0, 0, 1], caps: [0.3, 0.45, 0, 0],
+  etiq: [0.6, 0, 0, 3], caja: [0.82, 0, 0, 3], cajaT: [0.82, 0, 0, 3], banda: [0.4, 0.6, 0, 2], azul: [0.3, 0, 0, 0], muro: [0.92, 0, 0, 0], corte: [0.95, 0, 0, 0], col: [0.75, 0, 0, 0],
+  luz0: [0.18, 0, 0, 0], luz1: [0.18, 0, 0, 0], luz2: [0.18, 0, 0, 0]
+};
+const P3_RI = Object.fromEntries(Object.keys(P3_PBR).map((k, i) => [k, i])), P3_NR = Object.keys(P3_PBR).length;
+const P3_ATLAS = { caja: [0, 0, 512, 384], cajaT: [512, 0, 512, 384], etiq: [0, 384, 320, 320], screen: [320, 384, 384, 256] };   // px en la lámina de 1024
+const p3Rect = r => { const a = P3_ATLAS[r]; return a && [(a[0] + 3) / 1024, 1 - (a[1] + a[3] - 3) / 1024, (a[2] - 6) / 1024, (a[3] - 6) / 1024]; };
+function p3Paleta() {
+  const S = P3, T = S.T, n = P3_NR;
+  S.uni = { uCol: { value: Array.from({ length: n }, () => new T.Color(1, 1, 1)) }, uPbr: { value: Object.values(P3_PBR).map(v => new T.Vector4(...v)) },
+            uAtlas: { value: p3Lamina() }, uRuido: { value: p3Ruido() }, uAv: { value: 0 } };
+  // fichas de rol: p3Forma arma las piezas con ellas y p3Fusionar las cambia por la malla unida
+  S.M = {}; Object.keys(P3_PBR).concat('guard', 'film').forEach(r => { S.M[r] = new T.MeshBasicMaterial(); S.M[r].userData = { role: r, comun: true }; });
+  S.vidrio = p3MatVidrio('#DCE9EC', 0.06, 0.42, 0.05); S.film = p3MatVidrio('#F4F8FA', 0.2, 0.62, 0.22);
+  S.fantasma = p3MatPieza({ fantasma: true }); S.nada = new T.MeshBasicMaterial({ visible: false });
+  [S.vidrio, S.film, S.fantasma, S.nada].forEach(m => { m.userData.comun = true; });
+  // resplandor de las balizas: todas en una sola llamada
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(0), 3));
+  S.brillos = new T.Points(g, new T.PointsMaterial({ map: p3Tex('glow'), vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
+  S.brillos.frustumCulled = false; S.brillos.renderOrder = 4; S.scene.add(S.brillos);
+}
+const P3_VERT = `
+attribute float rol; attribute vec4 cara;
+uniform vec3 uCol[${P3_NR}]; uniform vec4 uPbr[${P3_NR}]; uniform vec4 uTinte; uniform vec4 uLuz; uniform float uSel;
+varying vec3 vPC; varying vec3 vPE; varying vec3 vPL; varying vec4 vPM; varying vec4 vPF; varying vec2 vPU; varying vec3 vPO;
+void p3Pieza(vec3 loc, vec3 nor) {
+  int r = int(rol + 0.5);
+  vPC = uCol[r]; vPM = uPbr[r]; vPF = cara; vPU = uv; vPL = loc; vPE = vec3(0.0);
+  if (r == ${P3_RI.body} || r == ${P3_RI.banda}) vPC = mix(vPC, uTinte.rgb, uTinte.a);
+  if (r == ${P3_RI.banda}) vPE = vec3(0.30, 0.13, 0.03) * uSel;
+  if (r == ${P3_RI.screen}) vPE = vec3(0.95);
+  if (r == ${P3_RI.azul}) vPE = vec3(0.12, 0.5, 1.6);
+  if (r >= ${P3_RI.luz0}) { bool on = abs(float(r - ${P3_RI.luz0}) - uLuz.w) < 0.5; vPE = on ? uLuz.rgb * 1.9 : vPC * 0.05; vPC = on ? uLuz.rgb * 0.4 : vPC * 0.3; }
+  vec4 w = vec4(loc, 1.0); vec3 n = nor;
+  #ifdef USE_INSTANCING
+    w = instanceMatrix * w; n = mat3(instanceMatrix) * n;
+  #endif
+  vPO = vec3((modelMatrix * w).y, abs(normalize(n).y), r == ${P3_RI.banda} ? 1.0 : 0.0);
+}
+`;
+const P3_FRAG = `
+uniform sampler2D uAtlas; uniform sampler2D uRuido; uniform float uAv; uniform float uSent; uniform float uVer;
+varying vec3 vPC; varying vec3 vPE; varying vec3 vPL; varying vec4 vPM; varying vec4 vPF; varying vec2 vPU; varying vec3 vPO;
+`;
+const P3_FRAG2 = `
+#ifdef P3_TRAMA
+  if (uVer < 0.999 && fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584)))) >= uVer) discard;
+#endif
+{
+  float tipo = vPM.w;
+  vec3 c = vPC, em = vPE, lam = texture2D(uAtlas, vPU).rgb;
+  vec2 q = vPO.y > 0.7 ? vPL.xz : vec2(vPL.x + vPL.z, vPL.y);
+  float n = texture2D(uRuido, vec2(q.x * 0.27, q.y * 4.1)).r - 0.5, g = texture2D(uRuido, q * 0.09 + 0.37).g - 0.5;
+  vec2 ab = vPF.xy, med = vPF.zw, dx = dFdx(ab), dy = dFdy(ab), fw = abs(dx) + abs(dy);
+  vec3 ojo = normalize(vViewPosition), px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
+  // chapa: ondas muy suaves, para que el reflejo no sea parejo
+  if (vPM.y > 0.5) { float g2 = texture2D(uRuido, q * 0.31 + 0.11).g - 0.5; normal = normalize(normal + vec3(g, g2, g2 - g) * 0.16); }
+  float rug = vPM.x + n * 0.22 * vPM.z + g * 0.16;
+  if (tipo > 2.5) { c *= lam; em *= lam; }
+  c *= 1.0 + n * 0.07 * vPM.z + g * 0.17;
+  // cantos matados: el borde de cada chapa toma la luz como si tuviera radio
+  float det = dx.x * dy.y - dx.y * dy.x;
+  if (med.x > 0.0 && abs(det) > 1e-14) {
+    vec3 ta = normalize((px * dy.y - py * dx.y) * sign(det)), tb = normalize((py * dx.x - px * dy.x) * sign(det));
+    vec2 an = min(max(vec2(0.008), fw * 1.2), med * 0.5), e = smoothstep(med - an, med, abs(ab)) * sign(ab);
+    normal = normalize(normal + (ta * e.x + tb * e.y) * 0.8);
+  }
+  // cinta de tablillas
+  if (tipo > 1.5 && tipo < 2.5) {
+    float s = fract((ab.x * uSent - uAv * vPO.z) / 0.0762), an = fw.x / 0.0762;
+    c *= mix(0.86, 0.35 + 0.65 * smoothstep(0.0, 0.1, s) * smoothstep(1.0, 0.9, s), clamp(1.3 - an * 2.2, 0.0, 1.0));
+  }
+  // vidrio de botella: oscuro de frente, con la luz que pasa por el borde
+  if (tipo > 0.5 && tipo < 1.5) {
+    float f = pow(1.0 - clamp(dot(normal, ojo), 0.0, 1.0), 1.7);
+    em += c * f * 0.55 + c * 0.05; c *= 0.55;
+  }
+  float cerca = smoothstep(-0.03, 0.5, vPO.x);
+  c *= mix(0.5, 1.0, cerca);
+  diffuseColor.rgb *= c; roughnessFactor = clamp(rug + (1.0 - cerca) * 0.15, 0.05, 1.0); metalnessFactor = vPM.y; totalEmissiveRadiance += em;
+}
+`;
+function p3MatPieza(o = {}) {
+  const S = P3, T = S.T, m = new T.MeshStandardMaterial(o.fantasma ? { transparent: true, opacity: 0.1, depthWrite: false } : {});
+  const u = { uTinte: { value: new T.Vector4(1, 1, 1, 0) }, uLuz: { value: new T.Vector4(0, 0, 0, -9) }, uSel: { value: 0 }, uSent: { value: 1 }, uVer: { value: 1 } };
+  m.userData = { u }; m.envMapIntensity = S.kEnv ?? 1;
+  if (o.trama) m.defines.P3_TRAMA = '';
+  m.extensions = { derivatives: true };
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, S.uni, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + P3_VERT).replace('#include <project_vertex>', '#include <project_vertex>\np3Pieza(transformed, objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + P3_FRAG).replace('#include <emissivemap_fragment>', P3_FRAG2);
+  };
+  m.customProgramCacheKey = () => 'p3pieza';
+  return m;
+}
+// Vidrio de los resguardos y film: casi invisible de frente, con reflejo hacia los bordes.
+function p3MatVidrio(color, a0, a1, rug) {
+  const T = P3.T, m = new T.MeshStandardMaterial({ color, roughness: rug, metalness: 0, transparent: true, depthWrite: false });
+  m.envMapIntensity = P3.kEnv ?? 1;
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <emissivemap_fragment>', `float p3a = opacity * mix(${a0.toFixed(3)}, ${a1.toFixed(3)}, pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.5)); diffuseColor.a = p3a;`)
+      .replace('#include <opaque_fragment>', `vec3 p3e = totalSpecular * opacity; float p3t = clamp(p3a + (1.0 - p3a) * max(p3e.r, max(p3e.g, p3e.b)), 0.001, 1.0); gl_FragColor = vec4((totalDiffuse * p3a + p3e) / p3t, p3t);`);
+  };
+  m.customProgramCacheKey = () => 'p3vidrio' + a0 + a1;
+  return m;
+}
+// Reflejos: una nave con tubos de luz en el techo y un portón abierto.
+function p3Nave() {
+  const S = P3, T = S.T, s = new T.Scene(), geos = [];
+  const caja = (w, h, d, x, y, z, color, k, adentro) => { const mat = new T.MeshBasicMaterial({ color, side: adentro ? T.BackSide : T.FrontSide }); mat.color.multiplyScalar(k); const g = new T.BoxGeometry(w, h, d), m = new T.Mesh(g, mat); geos.push(g, mat); m.position.set(x, y, z); s.add(m); };
+  caja(44, 15, 44, 0, 6, 0, '#d8d2c8', 0.62, true); caja(43, 0.2, 43, 0, -1.2, 0, '#b3a898', 0.42);
+  [-15, -9, -3, 3, 9, 15].forEach(x => [-11, 0, 11].forEach(z => caja(0.7, 0.15, 8.5, x, 13, z, '#fff6e6', 12)));
+  caja(0.2, 8, 13, -21.6, 3.6, 5, '#eaf2ff', 5); caja(12, 5, 0.2, 8, 4.5, 21.6, '#ffe9cf', 2.4);
+  [-18, -10, -2, 6, 14].forEach((x, i) => { caja(1.6, 13, 0.6, x, 5.5, -21, '#3c342e', 0.4); caja(0.6, 13, 1.6, 21, 5.5, x, '#3c342e', 0.4); caja(5, 2.4, 0.3, x + 4, 8.5, -21.4, '#f2f6ff', i % 2 ? 2.6 : 1.7); }); caja(0.3, 2.6, 30, 21.5, 9, 0, '#f2f6ff', 2.2); caja(9, 6, 0.6, -7, 1.6, -20, '#6b5b4c', 0.5);
+  try { const pm = new T.PMREMGenerator(S.renderer); S.scene.environment = pm.fromScene(s, 0.02).texture; pm.dispose(); }
+  catch (e) { S.scene.environment = null; S.uni.uPbr.value.forEach(v => { v.y *= 0.35; }); }   // sin reflejos: el metal se vería negro
+  geos.forEach(x => x.dispose());
+}
+// Ruido (acero cepillado y manchas suaves), una sola textura chica.
+function p3Ruido() {
+  const T = P3.T, N = 256, d = new Uint8Array(N * N * 4), sem = p3Azar(7), fino = new Float32Array(N * N), grueso = new Float32Array(N * N);
+  for (let y = 0; y < N; y++) { let v = sem(); for (let x = 0; x < N; x++) { v += (sem() - v) * 0.22; fino[y * N + x] = v; } }
+  for (const [n, k] of [[4, 0.5], [8, 0.3], [16, 0.2]]) {
+    const p = Array.from({ length: n * n }, sem), s = t => t * t * (3 - 2 * t);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = x / N * n, v = y / N * n, i = u | 0, j = v | 0, a = s(u - i), b = s(v - j), q = (I, J) => p[(J % n) * n + I % n];
+      grueso[y * N + x] += k * ((q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b);
+    }
+  }
+  for (let i = 0; i < N * N; i++) { d[i * 4] = Math.max(0, Math.min(255, 128 + (fino[i] - 0.5) * 420)); d[i * 4 + 1] = Math.max(0, Math.min(255, 128 + (grueso[i] - 0.5) * 380)); d[i * 4 + 2] = sem() * 255; d[i * 4 + 3] = 255; }
+  const t = new T.DataTexture(d, N, N); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+}
+const p3Azar = s => () => { s = (s * 1664525 + 1013904223) >>> 0; return (s >>> 8) / 16777216; };
+// Lámina con los dibujos: caja, tapa con cinta, etiqueta y pantalla de operador.
+function p3Lamina() {
+  const T = P3.T, cv = document.createElement('canvas'); cv.width = cv.height = 1024; const x = cv.getContext('2d'), p = P3_PROD[p3Producto()];
+  const en = (r, W, H, fn) => { const [a, b, w, h] = P3_ATLAS[r]; x.save(); x.beginPath(); x.rect(a, b, w, h); x.clip(); x.translate(a, b); x.scale(w / W, h / H); fn(W, H); x.restore(); };
+  en('caja', 256, 192, (W, H) => {
+    x.fillStyle = p.caja; x.fillRect(0, 0, W, H); p3Motivo(x, p, H * 0.7, H + 10, W, 60, 6);
+    x.fillStyle = '#fff'; x.fillRect(W * 0.22, H * 0.08, W * 0.56, H * 0.19); x.strokeStyle = p.borde; x.lineWidth = 4; x.strokeRect(W * 0.25, H * 0.105, W * 0.5, H * 0.14);
+    x.fillStyle = p.borde; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 28px Georgia, serif'; x.fillText('COLON', W / 2, H * 0.178);
+    x.fillStyle = '#fff'; x.font = 'italic 30px "Brush Script MT", "Segoe Script", cursive'; x.fillText('Selecto', W / 2, H * 0.39);
+    x.font = '600 12px Georgia, serif'; x.fillText('DULCE FRESCO', W / 2, H * 0.52); x.font = '700 16px Georgia, serif'; x.fillText(p.nombre, W / 2, H * 0.61);
+    const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(0.1, 'rgba(255,255,255,0)'); g.addColorStop(0.9, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.30)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    x.strokeStyle = 'rgba(0,0,0,.30)'; x.lineWidth = 2; x.strokeRect(0, 0, W, H);
+  });
+  en('cajaT', 256, 192, (W, H) => {
+    x.fillStyle = p.caja; x.fillRect(0, 0, W, H); x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, H / 2 - 1, W, 2);
+    x.fillStyle = 'rgba(226,205,150,.62)'; x.fillRect(0, H * 0.4, W, H * 0.2); x.fillStyle = 'rgba(255,255,255,.18)'; x.fillRect(0, H * 0.42, W, H * 0.03);
+    x.strokeStyle = 'rgba(0,0,0,.30)'; x.lineWidth = 3; x.strokeRect(0, 0, W, H);
+  });
+  en('etiq', 128, 128, (W, H) => {
+    x.fillStyle = p.etiq; x.fillRect(0, 0, W, H); p3Motivo(x, p, H * 0.62, H, W, 30, 4);
+    x.strokeStyle = '#E9C77B'; x.lineWidth = 3; x.strokeRect(W * 0.2, H * 0.14, W * 0.6, H * 0.16);
+    x.fillStyle = '#E9C77B'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 15px Georgia, serif'; x.fillText('COLON', W / 2, H * 0.225);
+  });
+  en('screen', 192, 128, (W, H) => {   // pantalla de operador
+    x.fillStyle = '#0d2b45'; x.fillRect(0, 0, W, H); x.fillStyle = '#1c78b8'; x.fillRect(0, 0, W, 18); x.fillStyle = '#e8f4ff'; x.fillRect(8, 6, 58, 6);
+    [['#25c26e', 0.8], ['#25c26e', 0.62], ['#f2b632', 0.4], ['#2f9be0', 0.72]].forEach(([c, v], i) => { x.fillStyle = '#16415f'; x.fillRect(10, 30 + i * 16, 92, 9); x.fillStyle = c; x.fillRect(10, 30 + i * 16, 92 * v, 9); });
+    x.strokeStyle = '#7fd0ff'; x.lineWidth = 2.5; x.beginPath(); [70, 52, 60, 40, 46, 34, 42, 30].forEach((y, i) => x.lineTo(114 + i * 9.6, y + 8)); x.stroke();
+    ['#1f9f58', '#c8323f', '#1c78b8'].forEach((c, i) => { x.fillStyle = c; x.fillRect(10 + i * 60, 102, 50, 17); });
+  });
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+// El plano del DWG lo usan el 3D y el 2D: se baja una sola vez.
+let p3PlanoProm = null;
+const p3CargarPlano = () => p3PlanoProm || (p3PlanoProm = fetch(P3_PLANO)
+  .then(r => { if (!r.ok) throw new Error('no se encontró el plano (' + r.status + ')'); return r.json(); })
+  .catch(e => { p3PlanoProm = null; throw e; }));
 // Deja la escena 3D (el contexto WebGL se perdió y no volvió): el próximo intento arma una nueva.
 function p3Descartar() {
   const S = P3; if (!S) return;
@@ -1203,35 +1511,6 @@ function p3Descartar() {
   try { S.renderer.dispose(); } catch (e) {}
   S.renderer.domElement.remove();
   P3 = null;
-}
-function p3Crear(T, OrbitControls, plano, RoomEnvironment) {
-  const chico = P3_CELU, noGL = msg => Object.assign(new Error(msg), { sinGL: true });
-  let renderer;
-  try { renderer = new T.WebGLRenderer({ antialias: !chico }); }
-  catch (e) { throw noGL('Este equipo no puede mostrar gráficos 3D (WebGL).'); }
-  if (renderer.getContext().isContextLost()) { renderer.dispose(); throw noGL('El 3D no arrancó en este equipo.'); }
-  // Si el navegador corta el 3D, se pasa al plano 2D con un cartel para reintentar.
-  renderer.domElement.addEventListener('webglcontextlost', () => { if (!P3 || P3.renderer !== renderer) return; p3SinGL = 'El 3D se interrumpió en este equipo.'; if (view === 'planta' && !CG) p3Motor(); });
-  renderer.domElement.addEventListener('webglcontextrestored', () => { if (P3 && P3.renderer === renderer) P3.dirty = true; });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, chico ? 1.5 : 2));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
-  const scene = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 600);
-  const controls = new OrbitControls(cam, renderer.domElement);
-  controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true;
-  controls.maxPolarAngle = Math.PI * 0.48; controls.minZoom = 0.6; controls.maxZoom = 14;
-  const hemi = new T.HemisphereLight(0xffffff, 0xb9aa9a, 0.95), sol = new T.DirectionalLight(0xffffff, 1.45);
-  sol.position.set(P3_CX - 26, 58, P3_CZ + 30); sol.target.position.set(P3_CX, 0, P3_CZ);
-  sol.castShadow = true; sol.shadow.mapSize.set(chico ? 1024 : 2048, chico ? 1024 : 2048);
-  Object.assign(sol.shadow.camera, { left: -42, right: 42, top: 42, bottom: -42, near: 5, far: 160 });
-  sol.shadow.bias = -0.0006; sol.shadow.normalBias = 0.02;
-  scene.add(hemi, sol, sol.target);
-  P3 = { T, renderer, scene, cam, controls, hemi, sol, plano, texN: chico ? 2048 : 4096, maq: new Map(), cintas: [], picks: [], etiq: new Map(),
-         ray: new T.Raycaster(), ptr: new T.Vector2(), piso: new T.Plane(new T.Vector3(0, 1, 0), 0), dirty: true, anim: null, reloj: 14, chico };
-  controls.addEventListener('change', () => { P3.dirty = true; });
-  // reflejos del acero inoxidable (en el celular no: ahorra memoria de video)
-  P3.env = null; if (!chico) try { P3.env = new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; } catch (e) { P3.env = null; }
-  p3Piso(); p3Estructura(); p3Sincronizar(); p3Punteros(); p3Tema();
-  if (!p3Crear.bucle) { p3Crear.bucle = true; (function bucle() { requestAnimationFrame(bucle); p3Cuadro(); })(); }   // uno solo aunque se rearme la escena
 }
 // Pone el lienzo en la pestaña recién dibujada y actualiza equipos, colores y panel.
 function p3Montar() {
@@ -1244,48 +1523,100 @@ function p3Montar() {
   p3Sincronizar(); p3Medir(); p3Panel(); p3BarraEdicion();
   if (!S.encuadrado) { p3Encuadre(false); S.encuadrado = true; }
 }
-function p3Medir() {
-  const S = P3, st = $('#p3stage'); if (!S || !st) return;
-  const w = st.clientWidth || 800, h = st.clientHeight || 500, a = w / h, H = Math.max(25, 31 / a);
-  S.renderer.setSize(w, h, false);
-  Object.assign(S.cam, { left: -H * a, right: H * a, top: H, bottom: -H }); S.cam.updateProjectionMatrix(); S.dirty = true;
-}
-function p3Cuadro() {
-  const S = P3; if (!S || view !== 'planta' || CG || !S.renderer.domElement.isConnected) return;
-  // contexto perdido: no se dibuja (three.js fallaría al compilar) y se pasa al plano 2D sin esperar el evento
-  if (S.renderer.getContext().isContextLost()) { if (!p3SinGL) { p3SinGL = 'El 3D se interrumpió en este equipo.'; p3Motor(); } return; }
-  if (S.anim) {
-    const a = S.anim, t = Math.min(1, (performance.now() - a.t0) / 550), k = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-    S.cam.position.lerpVectors(a.de, a.a, k); S.controls.target.lerpVectors(a.tDe, a.tA, k);
-    S.cam.zoom = a.z0 + (a.z1 - a.z0) * k; S.cam.updateProjectionMatrix();
-    if (t >= 1) S.anim = null;
-    S.dirty = true;
-  }
-  // línea en marcha: avanza el reloj y mueve todo (en celulares, a ~30 cuadros por segundo)
-  const ahora = performance.now(), dt = Math.min(0.1, (ahora - (S.tPrev || ahora)) / 1000); S.tPrev = ahora;
-  if (p3.marcha) { S.reloj += dt; if (!S.chico || ahora - (S.tMar || 0) > 30) { p3MarchaCuadro(S.reloj); S.tMar = ahora; S.dirty = true; } }
-  S.controls.update();
-  if (!S.dirty) return;
-  S.dirty = false;
-  S.renderer.render(S.scene, S.cam); p3Etiquetas();
-}
 
 // ── piso, plano y estructura ──
 function p3Piso() {
   const S = P3, T = S.T;
-  S.pisoMat = { top: new T.MeshStandardMaterial({ roughness: 0.95 }), lado: new T.MeshStandardMaterial({ roughness: 0.95 }) };
-  const losa = new T.Mesh(new T.BoxGeometry(60, 0.5, 58), [S.pisoMat.lado, S.pisoMat.lado, S.pisoMat.top, S.pisoMat.lado, S.pisoMat.lado, S.pisoMat.lado]);
-  losa.position.set(28, -0.25, -27); losa.receiveShadow = true; S.scene.add(losa);
-  S.lienzo = document.createElement('canvas'); S.lienzo.width = S.lienzo.height = S.texN;
-  S.tex = new T.CanvasTexture(S.lienzo); S.tex.colorSpace = T.SRGBColorSpace;
-  S.tex.anisotropy = Math.min(8, S.renderer.capabilities.getMaxAnisotropy());
-  const plano = new T.Mesh(new T.PlaneGeometry(60, 60), new T.MeshBasicMaterial({ map: S.tex, transparent: true, depthWrite: false }));
-  plano.rotation.x = -Math.PI / 2; plano.position.set(28, 0.006, -28); plano.renderOrder = 1; S.scene.add(plano);
+  // hormigón pulido: manchas suaves, poros y juntas cada 6 m
+  const N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), az = p3Azar(3);
+  x.fillStyle = '#efefef'; x.fillRect(0, 0, N, N);
+  for (let i = 0; i < 260; i++) {
+    const r = 30 + az() * 150, px = az() * N, py = az() * N, c = az() > 0.5 ? '255,255,255' : '120,116,110', a = 0.03 + az() * 0.05;
+    for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { if (px + ox < -r || px + ox > N + r || py + oy < -r || py + oy > N + r) continue; const g = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r); g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(1, `rgba(${c},0)`); x.fillStyle = g; x.fillRect(px + ox - r, py + oy - r, 2 * r, 2 * r); }
+  }
+  for (let i = 0; i < 9000; i++) { x.fillStyle = `rgba(${az() > 0.5 ? '255,255,255' : '70,66,60'},${az() * 0.11})`; x.fillRect(az() * N, az() * N, 1 + az() * 1.6, 1 + az() * 1.6); }
+  x.fillStyle = 'rgba(60,54,48,.34)'; [0, N / 2].forEach(k => { x.fillRect(k, 0, 2, N); x.fillRect(0, k, N, 2); });
+  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(60 / 12, 58 / 12); t.anisotropy = Math.min(8, S.renderer.capabilities.getMaxAnisotropy());
+  S.pisoMat = { top: new T.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0 }), lado: new T.MeshStandardMaterial({ roughness: 0.95 }) };
+  const losa = new T.Mesh(new T.BoxGeometry(60, 0.5, 58), S.pisoMat.lado); losa.position.set(28, -0.255, -27); S.scene.add(losa);
+  const piso = new T.Mesh(new T.PlaneGeometry(60, 58), S.pisoMat.top); piso.rotation.x = -Math.PI / 2; piso.position.set(28, 0, -27); piso.receiveShadow = true; S.scene.add(piso);
+  const capa = (geo, mat, px, py, pz, ord) => { const m = new T.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set(px, py, pz); m.renderOrder = ord; S.scene.add(m); return m; };
+  // sombra de la losa sobre el fondo
+  const bs = document.createElement('canvas'); bs.width = bs.height = 128; const b = bs.getContext('2d'); b.shadowColor = '#000'; b.shadowBlur = 22; b.fillStyle = '#000'; b.fillRect(28, 28, 72, 72);
+  S.baseMat = new T.MeshBasicMaterial({ map: new T.CanvasTexture(bs), transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false });
+  capa(new T.PlaneGeometry(60 * 128 / 72, 58 * 128 / 72), S.baseMat, 28, -0.52, -26, 0);
+  // sombra de contacto debajo de los equipos (se rehace al mover uno)
+  const cc = document.createElement('canvas'); cc.width = cc.height = S.chico ? 512 : 1024;
+  S.contacto = { cv: cc, tex: new T.CanvasTexture(cc), sucio: true };
+  capa(new T.PlaneGeometry(60, 60), new T.MeshBasicMaterial({ map: S.contacto.tex, transparent: true, depthWrite: false, toneMapped: false }), 28, 0.003, -28, 0.5);
+  p3PisoLineas();
+  // zona "sin ubicar"
+  const Z = P3_SIN_UBICAR, w = Z.x1 - Z.x0, h = Z.y1 - Z.y0; S.espera = document.createElement('canvas'); S.espera.width = 1024; S.espera.height = Math.round(1024 * h / w);
+  S.esperaTex = new T.CanvasTexture(S.espera); S.esperaTex.colorSpace = T.SRGBColorSpace; S.esperaTex.anisotropy = 4;
+  capa(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map: S.esperaTex, transparent: true, depthWrite: false, toneMapped: false }), (Z.x0 + Z.x1) / 2, 0.008, -(Z.y0 + Z.y1) / 2, 1);
 }
+// Líneas del DWG pintadas en el piso: un rectángulo fino por tramo. Nítidas a cualquier zoom y sin la imagen de 4096 px
+// de antes (unos 150 MB de memoria). Los textos van al final: de lejos no se dibujan.
+const P3_TRAZO = { 'Texto': [0.5, 0.006], '0': [0.36, 0.011], 'Columnas': [0.5, 0.013], 'Mampostería': [0.75, 0.024], 'corte': [0.75, 0.024], 'proyección': [0.3, 0.01] };
+function p3PisoLineas() {
+  const S = P3, T = S.T, seg = [], est = []; let base = 0;
+  for (const tx of [false, true]) {
+    for (const [capa, polis] of Object.entries(S.plano.capas)) {
+      if ((capa === 'Texto') !== tx) continue;
+      const [a, w] = P3_TRAZO[capa] || [0.36, 0.01];
+      for (const f of polis) { let x = f[0], y = f[1]; for (let i = 2; i < f.length; i += 2) { const X = x + f[i], Y = y + f[i + 1]; if (X !== x || Y !== y) { seg.push(x / 100, -y / 100, X / 100, -Y / 100); est.push(w, a); } x = X; y = Y; } }
+    }
+    if (!tx) base = est.length / 2;
+  }
+  const g = new T.InstancedBufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+  g.setAttribute('seg', new T.InstancedBufferAttribute(new Float32Array(seg), 4)); g.setAttribute('est', new T.InstancedBufferAttribute(new Float32Array(est), 2));
+  g.instanceCount = est.length / 2;
+  const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uPx: { value: 0.001 }, uA: { value: 1 }, uTinta: { value: new T.Color() } },
+    vertexShader: `attribute vec4 seg; attribute vec2 est; uniform float uPx; varying float vA;
+      void main() {
+        vec2 p = mix(seg.xy, seg.zw, position.x), d = normalize(seg.zw - seg.xy), n = vec2(-d.y, d.x);
+        vec4 c = projectionMatrix * viewMatrix * vec4(p.x, 0.006, p.y, 1.0);
+        float mn = 0.6 * uPx * c.w, h = max(est.x, mn); vA = est.y * clamp(0.35 + 0.65 * est.x / mn, 0.35, 1.0);
+        p += n * h * position.y + d * h * (position.x * 2.0 - 1.0) * 0.5;
+        gl_Position = projectionMatrix * viewMatrix * vec4(p.x, 0.006, p.y, 1.0);
+      }`,
+    fragmentShader: 'uniform vec3 uTinta; uniform float uA; varying float vA; void main() { gl_FragColor = vec4(uTinta, vA * uA);\n#include <colorspace_fragment>\n}' });
+  S.lineas = new T.Mesh(g, m); S.lineas.frustumCulled = false; S.lineas.renderOrder = 1; S.lineas.userData = { base, todas: est.length / 2 }; S.scene.add(S.lineas);
+}
+// Tinta del plano y cartel de la zona "sin ubicar", con los colores del tema.
 function p3DibujarPlano() {
-  const S = P3, ctx = S.lienzo.getContext('2d');
-  ctx.clearRect(0, 0, S.texN, S.texN); p3PintarPlano(ctx, S.texN, S.plano);
-  S.tex.needsUpdate = true; S.dirty = true;
+  const S = P3, tinta = p3Css('--s-lines'), osc = !document.body.classList.contains('light'), cv = S.espera, x = cv.getContext('2d'), W = cv.width, H = cv.height;
+  S.lineas.material.uniforms.uTinta.value.set(tinta);
+  x.clearRect(0, 0, W, H); x.strokeStyle = x.fillStyle = tinta; x.globalAlpha = osc ? 0.55 : 0.7; x.lineWidth = 4; x.setLineDash([26, 16]); x.strokeRect(3, 3, W - 6, H - 6);
+  x.globalAlpha = osc ? 0.75 : 0.85; x.font = `700 ${Math.round(W / 24)}px Montserrat, sans-serif`; x.fillText('EQUIPOS SIN UBICAR', W * 0.02, W * 0.05);
+  S.esperaTex.needsUpdate = true; S.dirty = true;
+}
+// Sombra de contacto: la huella de cada pieza que está cerca del piso, difuminada.
+function p3Contacto() {
+  const S = P3, C = S.contacto, cv = C.cv, N = cv.width, k = N / 60, x = cv.getContext('2d'); C.sucio = false;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.clearRect(0, 0, N, N); x.fillStyle = '#1c1512';
+  const poner = (hs, px, pz, r) => { const c = Math.cos(r) * k, s = Math.sin(r) * k; x.setTransform(c, -s, s, c, (px + 2) * k, N + (pz - 2) * k); hs.forEach(([a, b, w, d, al]) => { x.globalAlpha = al; x.fillRect(a, b, w, d); }); };
+  for (const m of S.maq.values()) if (m.g.userData.huella) poner(m.g.userData.huella, m.g.position.x, m.g.position.z, m.g.rotation.y);
+  for (const b of S.cintas) if (b.g.userData.huella) poner(b.g.userData.huella, 0, 0, 0);
+  if (S.estHuella) poner(S.estHuella, 0, 0, 0);
+  // difuminado: achicar y agrandar
+  const a = C.a || (C.a = document.createElement('canvas')), q = a.getContext('2d'); a.width = a.height = N / 4; q.drawImage(cv, 0, 0, N / 4, N / 4);
+  const b = C.b || (C.b = document.createElement('canvas')), z = b.getContext('2d'); b.width = b.height = N / 10; z.imageSmoothingQuality = 'high'; z.drawImage(a, 0, 0, N / 10, N / 10);
+  x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, N, N); x.imageSmoothingQuality = 'high';
+  x.globalAlpha = 0.5; x.drawImage(b, 0, 0, N, N); x.globalAlpha = 0.45; x.drawImage(a, 0, 0, N, N); x.globalAlpha = 1;
+  C.tex.needsUpdate = true; S.dirty = true;
+}
+function p3Estructura() {
+  const S = P3, T = S.T, pz = [], hue = [], O = new T.Object3D();
+  const caja = (w, h, d, x, y, z, r, rol) => { O.position.set(x, y + h / 2, z); O.rotation.y = r; O.updateMatrix(); pz.push({ geo: new T.BoxGeometry(w, h, d), rol, m: O.matrix.clone() }); };
+  for (const [x1, y1, x2, y2] of S.plano.estructura.muros) {
+    const l = Math.hypot(x2 - x1, y2 - y1), cx = (x1 + x2) / 2, cz = -(y1 + y2) / 2, r = Math.atan2(y2 - y1, x2 - x1);
+    caja(l, 1.1, 0.12, cx, 0, cz, r, 'muro'); caja(l, 0.02, 0.12, cx, 1.1, cz, r, 'corte');
+    if (Math.abs(Math.sin(2 * r)) < 0.02) { const h = Math.abs(Math.cos(r)) > 0.5; hue.push([cx - (h ? l : 0.35) / 2, cz - (h ? 0.35 : l) / 2, h ? l : 0.35, h ? 0.35 : l, 0.5]); }
+  }
+  for (const [x, y, w, d] of S.plano.estructura.columnas) { caja(w, 2.4, d, x, 0, -y, 0, 'col'); caja(w + 0.04, 0.12, d + 0.04, x, 0, -y, 0, 'dark'); caja(w, 0.02, d, x, 2.4, -y, 0, 'corte'); hue.push([x - w / 2 - 0.12, -y - d / 2 - 0.12, w + 0.24, d + 0.24, 0.6]); }
+  S.estMat = p3MatPieza(); S.estHuella = hue;
+  const m = new T.Mesh(p3Unir(pz), S.estMat); m.castShadow = m.receiveShadow = true; S.scene.add(m); pz.forEach(p => p.geo.dispose());
 }
 // Líneas del DWG y la zona "sin ubicar" en un cuadrado de N px que cubre 60 m (x e y de -2 a 58 m).
 // La usan la textura del piso del 3D y el plano 2D (este, además, a la escala de la pantalla).
@@ -1311,19 +1642,6 @@ function p3PintarPlano(ctx, N, plano) {
   ctx.fillText('EQUIPOS SIN UBICAR', X(Z.x0 * 100 + 40), Y(Z.y1 * 100 + 55));
   ctx.restore();
 }
-function p3Estructura() {
-  const S = P3, T = S.T;
-  S.muroMat = new T.MeshStandardMaterial({ roughness: 0.9 }); S.colMat = new T.MeshStandardMaterial({ roughness: 0.8 });
-  for (const [x1, y1, x2, y2] of S.plano.estructura.muros) {
-    const m = new T.Mesh(new T.BoxGeometry(Math.hypot(x2 - x1, y2 - y1), 1.1, 0.12), S.muroMat);
-    m.position.set((x1 + x2) / 2, 0.55, -(y1 + y2) / 2); m.rotation.y = Math.atan2(y2 - y1, x2 - x1);
-    m.castShadow = true; m.receiveShadow = true; S.scene.add(m);
-  }
-  for (const [x, y, w, d] of S.plano.estructura.columnas) {
-    const m = new T.Mesh(new T.BoxGeometry(w, 2.4, d), S.colMat);
-    m.position.set(x, 1.2, -y); m.castShadow = true; m.receiveShadow = true; S.scene.add(m);
-  }
-}
 
 // ── equipos: un modelo paramétrico por tipo (v4: relevado de fotos, producto Colon Selecto Tinto y línea en marcha) ──
 // Producto: Colon Selecto Tinto en todas las líneas (las cajas rosas y naranjas se confundían con el semáforo).
@@ -1331,16 +1649,6 @@ const P3_PROD = {
   tinto: { vino: '#3A0F22', etiq: '#33205E', caps: '#3B2266', caja: '#2E4DA6', borde: '#2E4DA6', nombre: 'TINTO', fruta: ['#FF4D6D', '#F07A2A', '#E0308A', '#7B4FC4', '#FFFFFF'] }
 };
 function p3Producto() { return 'tinto'; }
-function p3Mat(role, extra = {}) {
-  const T = P3.T, metal = role === 'steel' || role === 'belt', inox = metal || role === 'body';   // acero inoxidable: cuerpos, mesas y cintas
-  const m = new T.MeshStandardMaterial({ roughness: inox ? (metal ? 0.26 : 0.34) : role === 'bottle' || role === 'vacia' || role === 'screen' ? 0.18 : role === 'dark' || role === 'panel' ? 0.5 : 0.55,
-    metalness: inox ? (metal ? 0.8 : 0.62) : role === 'panel' ? 0.25 : 0.04, transparent: true, opacity: extra.opacity ?? 1, depthWrite: extra.depthWrite ?? true });
-  if (P3.env && (inox || role === 'bottle' || role === 'vacia' || role === 'screen' || role === 'guard' || role === 'panel')) { m.envMap = P3.env; m.envMapIntensity = inox ? 1 : 0.6; }
-  m.userData = { role, base: extra.opacity ?? 1 };
-  if (P3_ROL[role]) m.color.set(p3Css(P3_ROL[role]));
-  if (role === 'screen') { m.emissive.set(p3Css('--s-screen')); m.emissiveIntensity = 0.45; }
-  return m;
-}
 // Texturas y geometrías compartidas (se arman una vez).
 function p3Tex(tipo) {
   const S = P3, T = S.T; S._tx = S._tx || {};
@@ -1359,56 +1667,23 @@ function p3Tex(tipo) {
 function p3Motivo(x, p, y0, y1, W, n, r) {   // motivo de frutas y flores de la línea Colon Selecto
   for (let i = 0; i < n; i++) { x.fillStyle = p.fruta[i % p.fruta.length]; x.beginPath(); x.arc((i * 37 + (i % 3) * 11) % W, y0 + (i * 53) % Math.max(1, y1 - y0), r + (i * 7) % r, 0, Math.PI * 2); x.fill(); }
 }
-function p3TexCaja(k) {
-  const S = P3, T = S.T, key = 'caja-' + k; S._tx = S._tx || {}; if (S._tx[key]) return S._tx[key];
-  const p = P3_PROD[k], W = 256, H = 192, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
-  x.fillStyle = p.caja; x.fillRect(0, 0, W, H);
-  p3Motivo(x, p, H * 0.7, H + 10, W, 60, 6);
-  x.fillStyle = '#fff'; x.fillRect(W * 0.22, H * 0.08, W * 0.56, H * 0.19);
-  x.strokeStyle = p.borde; x.lineWidth = 4; x.strokeRect(W * 0.25, H * 0.105, W * 0.5, H * 0.14);
-  x.fillStyle = p.borde; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 28px Georgia, serif'; x.fillText('COLON', W / 2, H * 0.178);
-  x.fillStyle = '#fff'; x.font = 'italic 30px "Brush Script MT", "Segoe Script", cursive'; x.fillText('Selecto', W / 2, H * 0.39);
-  x.font = '600 12px Georgia, serif'; x.fillText('DULCE FRESCO', W / 2, H * 0.52); x.font = '700 16px Georgia, serif'; x.fillText(p.nombre, W / 2, H * 0.61);
-  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return S._tx[key] = t;
+// Botella por estado (vacia · llena · tapada · etiq), en una sola geometría con sus partes. nivel 1: de cerca.
+function p3GeoBot(kind, nivel) {
+  const S = P3, T = S.T, key = kind + nivel; S._bot = S._bot || {}; if (S._bot[key]) return S._bot[key];
+  const perfil = nivel ? [[0, 0.004], [0.03, 0], [0.0365, 0.003], [0.038, 0.012], [0.038, 0.186], [0.0373, 0.199], [0.0345, 0.211], [0.027, 0.225], [0.0195, 0.238], [0.0158, 0.251], [0.0145, 0.284], [0.0165, 0.287], [0.0165, 0.296], [0.014, 0.3], [0, 0.3]]
+    : [[0, 0], [0.037, 0], [0.038, 0.19], [0.0155, 0.248], [0.015, 0.3], [0, 0.3]];
+  const s = nivel ? 18 : 7, m = y => new T.Matrix4().makeTranslation(0, y, 0), pz = [{ geo: new T.LatheGeometry(perfil.map(([r, y]) => new T.Vector2(r, y)), s), rol: kind === 'vacia' ? 'vacia' : 'vino' }];
+  if (kind === 'etiq') pz.push({ geo: new T.CylinderGeometry(0.0392, 0.0392, 0.1, s, 1, true), rol: 'etiq', m: m(0.115) });
+  if (kind === 'etiq' || kind === 'tapada') pz.push({ geo: new T.CylinderGeometry(0.0172, 0.0166, 0.07, nivel ? 14 : 6), rol: 'caps', m: m(0.268) });
+  const g = p3Unir(pz); g.userData.shared = true; pz.forEach(p => p.geo.dispose()); return S._bot[key] = g;
 }
-function p3TexEtiq(k) {
-  const S = P3, T = S.T, key = 'etiq-' + k; S._tx = S._tx || {}; if (S._tx[key]) return S._tx[key];
-  const p = P3_PROD[k], W = 128, H = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
-  x.fillStyle = p.etiq; x.fillRect(0, 0, W, H);
-  p3Motivo(x, p, H * 0.62, H, W, 30, 4);
-  x.strokeStyle = '#E9C77B'; x.lineWidth = 3; x.strokeRect(W * 0.2, H * 0.14, W * 0.6, H * 0.16);
-  x.fillStyle = '#E9C77B'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 15px Georgia, serif'; x.fillText('COLON', W / 2, H * 0.225);
-  const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; return S._tx[key] = t;
-}
-function p3MatsProd(k) {
-  const T = P3.T, p = P3_PROD[k];
-  const mk = o => { const m = new T.MeshStandardMaterial(Object.assign({ transparent: true }, o)); m.userData = { base: 1 }; if (P3.env) { m.envMap = P3.env; m.envMapIntensity = 0.7; } return m; };
-  const lado = mk({ map: p3TexCaja(k), roughness: 0.8 }), tapa = mk({ color: p.caja, roughness: 0.8 });
-  return { vino: mk({ color: p.vino, roughness: 0.12, metalness: 0.1 }), etiq: mk({ map: p3TexEtiq(k), roughness: 0.6 }), caps: mk({ color: p.caps, roughness: 0.35, metalness: 0.3 }), caja: [lado, lado, tapa, tapa, lado, lado] };
-}
-function p3GeoBotella() {
-  const S = P3, T = S.T; if (S._botella) return S._botella;
-  const p = [[0, 0], [0.036, 0], [0.038, 0.012], [0.038, 0.19], [0.034, 0.215], [0.016, 0.25], [0.014, 0.3], [0, 0.3]].map(([r, y]) => new T.Vector2(r, y));
-  S._botella = new T.LatheGeometry(p, 10); S._botella.userData.shared = true; return S._botella;
-}
-// Botellas instanciadas en coordenadas del grupo: kind = vacia · llena · tapada · etiq. pts: [x, y, z, invertida]
-function p3PartesBotella(kind, M) {
-  const S = P3, T = S.T;
-  if (!S._geoEt) { S._geoEt = new T.CylinderGeometry(0.0395, 0.0395, 0.1, 14, 1, true); S._geoCa = new T.CylinderGeometry(0.0155, 0.0165, 0.07, 10); S._geoEt.userData.shared = S._geoCa.userData.shared = true; }
-  const p = [[p3GeoBotella(), kind === 'vacia' ? M.vacia : M.vino, 0]];
-  if (kind === 'etiq') p.push([S._geoEt, M.etiq, 0.115]);
-  if (kind === 'etiq' || kind === 'tapada') p.push([S._geoCa, M.caps, 0.268]);
-  return p;
-}
-function p3InstBotellas(g, meshes, pts, kind, M) {
+// Botellas instanciadas en coordenadas del grupo. pts: [x, y, z, invertida]
+function p3InstBotellas(g, meshes, pts, kind) {
   if (!pts.length) return [];
-  const T = P3.T, o = new T.Object3D();
-  return p3PartesBotella(kind, M).map(([geo, mat, off]) => {
-    const im = new T.InstancedMesh(geo, mat, pts.length);
-    pts.forEach(([x, y, z, f], i) => { o.position.set(x, f ? y - off : y + off, z); o.rotation.set(f ? Math.PI : 0, 0, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
-    im.castShadow = true; im.receiveShadow = true; g.add(im); meshes.push(im);
-    return { im, off, flip: !!pts[0][3] };
-  });
+  const S = P3, T = S.T, o = new T.Object3D(), im = new T.InstancedMesh(p3GeoBot(kind, 0), S.M.vino, pts.length);
+  pts.forEach(([x, y, z, f], i) => { o.position.set(x, y, z); o.rotation.set(f ? Math.PI : 0, i * 2.4, 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+  im.userData.bot = kind; im.castShadow = false; im.receiveShadow = true; g.add(im); meshes.push(im);
+  return [{ im, off: 0, flip: !!pts[0][3] }];
 }
 // Dibuja un tipo de máquina de w × d (m) dentro del grupo g, corrido (ox, oz). Devuelve la altura.
 // Las piezas que se mueven van en subgrupos y quedan anotadas en g.userData.anim (las mueve p3AnimMaquina).
@@ -1649,7 +1924,7 @@ function p3Forma(tipo, w, d, M, g, meshes, ox = 0, oz = 0) {
       for (let k = 0; k < n; k++) {
         const u = -L / 2 + 0.75 + k * 1.3, nc = k === n - 1 ? capas - 2 : capas;
         B(1.2, 0.14, pv, M.wood, u, 0.29);
-        for (let c = 0; c < nc; c++) { const y = 0.43 + c * 0.315; botellas(grid(13, Math.floor(pv / 0.085), 0.085, 0.085, y, u, 0), 'vacia'); B(1.14, 0.012, pv * 0.97, M.card, u, y + 0.302); }
+        for (let c = 0; c < nc; c++) { const y = 0.43 + c * 0.315; const nv = Math.floor(pv / 0.085); botellas(grid(13, nv, 0.085, 0.085, y, u, 0).filter((_, i) => { const a = Math.floor(i / nv), b = i % nv; return !a || a === 12 || !b || b === nv - 1; }), 'vacia'); B(1.14, 0.012, pv * 0.97, M.card, u, y + 0.302); }
       }
       const yTop = 0.43 + (capas - 2) * 0.315;
       [-1, 1].forEach(s => B(0.36, 3.0, 0.12, M.body, us, 0, s * (pv / 2 + 0.14)));
@@ -1782,55 +2057,37 @@ function p3Forma(tipo, w, d, M, g, meshes, ox = 0, oz = 0) {
   if (luz) { const [x, z] = at(luz[0], luz[2]); g.userData.p3Luz = [x + ox, luz[1], z + oz]; }
   return top;
 }
-// Baliza de torre (rojo · ámbar · verde): se enciende una sola luz según el estado.
-function p3Baliza(g, meshes, x, y, z, M) {
-  const T = P3.T, b = new T.Group(), k = 1.7; b.position.set(x, y, z); b.scale.setScalar(k); g.add(b);
-  const mk = (geo, mat, py) => { const m = new T.Mesh(geo, mat); m.position.y = py; m.castShadow = true; b.add(m); meshes.push(m); return m; };
-  mk(new T.CylinderGeometry(0.035, 0.035, 0.42, 10), M.steel, 0.21);
-  mk(new T.CylinderGeometry(0.12, 0.13, 0.09, 24), M.dark, 0.465);
-  const mats = [], luces = ['--s-crit', '--s-warn', '--s-ok'].map((v, i) => {
-    const mat = new T.MeshStandardMaterial({ roughness: 0.25, transparent: true });
-    mat.userData = { base: 1, tono: new T.Color(p3Css(v)) }; mats.push(mat);
-    return mk(new T.CylinderGeometry(0.13, 0.13, 0.2, 28), mat, 0.62 + (2 - i) * 0.215);
-  });
-  mk(new T.CylinderGeometry(0.1, 0.13, 0.06, 24), M.dark, 0.62 + 2 * 0.215 + 0.13);
-  const gm = new T.SpriteMaterial({ map: p3Tex('glow'), transparent: true, depthWrite: false, opacity: 0.9 });
-  gm.userData = { base: 0.9 }; mats.push(gm);
-  const glow = new T.Sprite(gm); glow.scale.setScalar(1.5); glow.renderOrder = 3; b.add(glow);
-  const bz = { b, luces, glow, mats, alto: (0.62 + 2 * 0.215 + 0.2) * k };
-  p3Encender(bz, -1);
-  return bz;
+// Baliza de torre (rojo · ámbar · verde): se enciende una sola luz según el estado (uLuz del material del equipo).
+function p3Baliza(g, meshes, x, y, z, mat) {
+  const T = P3.T, k = 1.7, pz = [], P = (geo, rol, py) => pz.push({ geo, rol, m: new T.Matrix4().makeTranslation(0, py, 0) });
+  P(new T.CylinderGeometry(0.03, 0.03, 0.42, 12), 'steel', 0.21); P(new T.CylinderGeometry(0.12, 0.13, 0.09, 24), 'dark', 0.465);
+  [0, 1, 2].forEach(i => { const c = 0.62 + (2 - i) * 0.215; P(new T.CylinderGeometry(0.125, 0.125, 0.195, 28), 'luz' + i, c); P(new T.CylinderGeometry(0.131, 0.131, 0.02, 28), 'dark', c + 0.1075); });
+  P(new T.CylinderGeometry(0.1, 0.13, 0.06, 24), 'dark', 0.62 + 2 * 0.215 + 0.13);
+  const b = new T.Mesh(p3Unir(pz), mat); pz.forEach(p => p.geo.dispose());
+  b.position.set(x, y, z); b.scale.setScalar(k); b.castShadow = b.receiveShadow = true; b.userData.p3m = mat; g.add(b); meshes.push(b);
+  return { b, mat, on: -1, cc: new T.Color(), alto: (0.62 + 2 * 0.215 + 0.2) * k, luzY: i => y + (0.62 + (2 - i) * 0.215) * k, x, z };
 }
-function p3Encender(bz, idx, cc) {
-  bz.luces.forEach((m, i) => {
-    const on = i === idx, t = m.material.userData.tono;
-    m.material.color.copy(on ? cc : t).multiplyScalar(on ? 0.35 : 0.2);
-    m.material.emissive.copy(on ? cc : t).multiplyScalar(on ? 1 : 0.06);
-    m.scale.set(on ? 1.08 : 1, 1, on ? 1.08 : 1);
-  });
-  bz.glow.visible = idx >= 0;
-  if (idx >= 0) { bz.glow.material.color.copy(cc); bz.glow.position.y = bz.luces[idx].position.y; }
+function p3Encender(bz, idx, cc) { bz.on = idx; if (idx >= 0) bz.cc.copy(cc); bz.mat.userData.u.uLuz.value.set(bz.cc.r, bz.cc.g, bz.cc.b, idx >= 0 ? idx : -9); }
+// Resplandor de todas las balizas encendidas.
+function p3Brillos() {
+  const S = P3, T = S.T, v = new T.Vector3(), pos = [], col = [];
+  for (const o of [...S.maq.values(), ...S.cintas]) { const z = o.bz; if (!z || z.on < 0 || o.tenue || !z.b.visible) continue; o.g.updateMatrixWorld(); v.set(z.x, z.luzY(z.on), z.z).applyMatrix4(o.g.matrixWorld); pos.push(v.x, v.y, v.z); col.push(z.cc.r, z.cc.g, z.cc.b); }
+  const g = S.brillos.geometry; g.dispose(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); S.brillos.visible = pos.length > 0;
 }
 function p3Maquina(e, [tipo, w, d]) {
-  const T = P3.T, g = new T.Group(), meshes = [], id = String(e.equipo_sap);
-  const M = { body: p3Mat('body'), trim: p3Mat('trim'), accent: p3Mat('accent'), steel: p3Mat('steel'), wood: p3Mat('wood'), glass: p3Mat('glass', { opacity: 0.88 }),
-    card: p3Mat('card'), bottle: p3Mat('bottle'), dark: p3Mat('dark'), screen: p3Mat('screen'), film: p3Mat('film', { opacity: 0.55, depthWrite: false }),
-    guard: p3Mat('guard', { opacity: 0.14, depthWrite: false }), belt: p3Mat('belt'), vacia: p3Mat('vacia'), frame: p3Mat('frame'), handle: p3Mat('handle'),
-    panel: p3Mat('panel'), red: p3Mat('red'), blue: p3Mat('blue'), white: p3Mat('white'), tape: p3Mat('tape', { opacity: 0.92 }) };
-  Object.assign(M, p3MatsProd(p3Producto(e)));
+  const T = P3.T, g = new T.Group(), meshes = [], id = String(e.equipo_sap), M = P3.M, mat = p3MatPieza();
   const top = p3Forma(tipo, w, d, M, g, meshes), luz = g.userData.p3Luz;
   const h = P3_HORNOS[id]; if (h) p3Forma('horno', h[2], h[3], M, g, meshes, h[0], -h[1]);
-  p3Fusionar(g, meshes);
+  p3Fusionar(g, meshes, mat);
   // semáforo: halo en el piso + baliza de torre sobre el equipo
-  const halo = new T.Mesh(new T.PlaneGeometry(w + 1.4, d + 1.4), new T.MeshBasicMaterial({ map: p3Tex('halo'), transparent: true, opacity: 0.85, depthWrite: false }));
+  const halo = new T.Mesh(new T.PlaneGeometry(w + 1.4, d + 1.4), new T.MeshBasicMaterial({ map: p3Tex('halo'), transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
   halo.rotation.x = -Math.PI / 2; halo.position.y = 0.014; halo.renderOrder = 2; g.add(halo);
-  const bz = luz ? p3Baliza(g, meshes, luz[0], luz[1], luz[2], M) : p3Baliza(g, meshes, w / 2 - 0.18, top, -(d / 2 - 0.18), M);
+  const bz = luz ? p3Baliza(g, meshes, luz[0], luz[1], luz[2], mat) : p3Baliza(g, meshes, w / 2 - 0.18, top, -(d / 2 - 0.18), mat);
   const alto = Math.max(top, (luz ? luz[1] : top) + bz.alto);
-  const sel = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(w + 0.25, top + 0.25, d + 0.25)), new T.LineBasicMaterial({ transparent: true }));
+  const sel = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(w + 0.25, top + 0.25, d + 0.25)), new T.LineBasicMaterial({ transparent: true, toneMapped: false }));
   sel.position.y = (top + 0.25) / 2; sel.visible = false; sel.material.color.set(p3Css('--focus')); g.add(sel);
   meshes.forEach(m => m.userData.eqId = id);
-  return { id, e, g, halo, bz, sel, top: alto - 0.6, w, d, meshes, mats: Object.values(M).flat().concat(bz.mats), cuerpo: [M.body],
-    tipo, M, anim: g.userData.anim || [], ejeU: g.userData.ejeU || [1, 0], extra: h ? [[h[0], -h[1], h[2], h[3]]] : [], dir: 1 };
+  return { id, e, g, halo, bz, sel, top: alto - 0.6, w, d, meshes, mat, tipo, M, anim: g.userData.anim || [], ejeU: g.userData.ejeU || [1, 0], extra: h ? [[h[0], -h[1], h[2], h[3]]] : [], dir: 1 };
 }
 
 // ── línea en marcha: mallas unidas, piezas móviles, botellas por las cintas, palets y autoelevadores ──
@@ -1838,49 +2095,134 @@ const P3_CICLO = 44;   // s: armar, envolver y retirar un palet
 const p3Hash = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 const p3Suave = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const p3Obj = () => P3._o || (P3._o = new P3.T.Object3D());
-// Une las mallas fijas de cada grupo que comparten material: muchas menos llamadas de dibujo por cuadro.
-function p3Fusionar(raiz, meshes) {
-  const T = P3.T, fuera = new Set(), nuevas = [], nodos = [];
+// Une las piezas fijas de cada grupo en una sola malla (más una para los vidrios); a las que se mueven les pone el
+// material del equipo. Deja en raiz.userData.huella lo que apoya cerca del piso, para la sombra de contacto.
+function p3Fusionar(raiz, meshes, mat) {
+  const S = P3, T = S.T, nodos = [], huella = [], caja = new T.Box3(), I = new T.Matrix4(); meshes.length = 0;
+  raiz.updateMatrixWorld(true); const inv = raiz.matrixWorld.clone().invert();
   raiz.traverse(o => { if (o === raiz || o.isGroup) nodos.push(o); });
+  const vestir = (o, m, vid) => { o.material = m; o.userData.p3m = m; if (vid) { o.userData.p3v = true; o.castShadow = false; o.renderOrder = 2; } else o.receiveShadow = true; meshes.push(o); };
   for (const n of nodos) {
-    const por = new Map();
-    n.children.forEach(c => { if (c.isMesh && !c.isInstancedMesh && !Array.isArray(c.material) && !c.userData.anim && c.geometry.index) { if (!por.has(c.material)) por.set(c.material, []); por.get(c.material).push(c); } });
-    for (const [mat, lista] of por) {
-      if (lista.length < 2) continue;
-      const geos = lista.map(c => { c.updateMatrix(); return c.geometry.clone().applyMatrix4(c.matrix); });
-      const m = new T.Mesh(p3Unir(geos), mat); m.castShadow = true; m.receiveShadow = true; n.add(m); nuevas.push(m);
-      geos.forEach(x => x.dispose());
-      lista.forEach(c => { n.remove(c); if (!c.geometry.userData.shared) c.geometry.dispose(); fuera.add(c); });
+    const piezas = [], vid = { guard: [], film: [] }, bots = {}, usadas = [], M = inv.clone().multiply(n.matrixWorld);
+    const pieza = (geo, rol, m) => {
+      piezas.push({ geo, rol, m });
+      if (!geo.boundingBox) geo.computeBoundingBox(); caja.copy(geo.boundingBox).applyMatrix4(I.multiplyMatrices(M, m));
+      const y = caja.min.y; if (y < 0.9) huella.push([caja.min.x, caja.min.z, caja.max.x - caja.min.x, caja.max.z - caja.min.z, +(0.75 * Math.pow(1 - Math.max(0, y) / 0.9, 1.6)).toFixed(3)]);
+    };
+    n.children.slice().forEach(o => {
+      const rol = o.isMesh && o.material.userData && o.material.userData.role; if (!rol) return;
+      if (o.userData.listo) return vestir(o, mat);
+      if (o.userData.bot) { if (o.userData.anim) return vestir(o, mat); (bots[o.userData.bot] = bots[o.userData.bot] || []).push(o); return; }
+      if (o.userData.anim) { if (rol === 'film') return vestir(o, S.film, true); const g = o.geometry; o.geometry = p3Unir([{ geo: g, rol }]); g.dispose(); o.castShadow = true; return vestir(o, mat); }
+      usadas.push(o);
+      if (o.isInstancedMesh) { for (let i = 0; i < o.count; i++) { const m = new T.Matrix4(); o.getMatrixAt(i, m); pieza(o.geometry, rol, m); } return; }
+      o.updateMatrix(); if (vid[rol]) vid[rol].push({ geo: o.geometry, rol: 'glass', m: o.matrix.clone() }); else pieza(o.geometry, rol, o.matrix.clone());
+    });
+    if (piezas.length) { const m = new T.Mesh(p3Unir(piezas), mat); m.castShadow = true; n.add(m); vestir(m, mat); }
+    for (const r of ['guard', 'film']) if (vid[r].length) { const m = new T.Mesh(p3Unir(vid[r]), S.M.guard); n.add(m); vestir(m, r === 'guard' ? S.vidrio : S.film, true); }
+    // botellas quietas: una sola malla por tipo
+    for (const [k, l] of Object.entries(bots)) {
+      const tot = l.reduce((a, o) => a + o.count, 0), im = new T.InstancedMesh(p3GeoBot(k, 0), mat, tot); let i = 0; im.userData.bot = k;
+      l.forEach(o => { im.instanceMatrix.array.set(o.instanceMatrix.array.subarray(0, o.count * 16), i * 16); i += o.count; });
+      const uno = l.length === 1 ? l[0] : null;   // la que lleva el cabezal se prende y se apaga: tiene que ser la misma
+      if (uno) { vestir(uno, mat); im.dispose(); } else { l.forEach(o => { n.remove(o); o.dispose(); }); n.add(im); vestir(im, mat); }
     }
+    usadas.forEach(o => { n.remove(o); if (!o.geometry.userData.shared) o.geometry.dispose(); if (o.dispose) o.dispose(); });
   }
-  const quedan = meshes.filter(m => !fuera.has(m)); meshes.length = 0; meshes.push(...quedan, ...nuevas);
+  raiz.userData.huella = huella; S.det = -1;   // las botellas nuevas toman el detalle que toca
 }
-function p3Unir(geos) {
+// Une piezas { geo, rol, m } en una geometría con el rol de cada vértice y la medida de su cara (para los cantos).
+function p3Unir(piezas) {
   const T = P3.T; let nv = 0, ni = 0;
-  geos.forEach(g => { nv += g.attributes.position.count; ni += g.index.count; });
-  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-  let vo = 0, io = 0;
-  geos.forEach(g => {
-    const a = g.index.array;
-    pos.set(g.attributes.position.array, vo * 3); nor.set(g.attributes.normal.array, vo * 3); if (g.attributes.uv) uv.set(g.attributes.uv.array, vo * 2);
-    for (let i = 0; i < a.length; i++) idx[io + i] = a[i] + vo;
-    vo += g.attributes.position.count; io += a.length;
-  });
-  const out = new T.BufferGeometry();
-  out.setAttribute('position', new T.BufferAttribute(pos, 3)); out.setAttribute('normal', new T.BufferAttribute(nor, 3)); out.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  piezas.forEach(({ geo: g }) => { const n = g.attributes.position.count; nv += n; ni += g.index ? g.index.count : n; });
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), rol = new Uint8Array(nv), cara = new Float32Array(nv * 4), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  const v = new T.Vector3(), N = new T.Matrix3(); let vo = 0, io = 0;
+  for (const { geo: g, rol: r, m } of piezas) {
+    const P = g.attributes.position, Q = g.attributes.normal, U = g.attributes.uv, n = P.count, ix = g.index && g.index.array, p = g.parameters || {}, box = g.type === 'BoxGeometry' && n === 24, cinta = r === 'belt' || r === 'banda';
+    if (m) N.getNormalMatrix(m);
+    for (let i = 0; i < n; i++) {
+      const k = vo + i, f = i >> 2; v.fromBufferAttribute(P, i); if (m) v.applyMatrix4(m); v.toArray(pos, k * 3);
+      v.fromBufferAttribute(Q, i); if (m) v.applyMatrix3(N).normalize(); v.toArray(nor, k * 3);
+      let ro = r, a = U ? U.getX(i) : 0, b = U ? U.getY(i) : 0;
+      if (box) {
+        if (r === 'caja' && (f === 2 || f === 3)) ro = 'cajaT';
+        const A = f < 2 ? p.depth : p.width, B = f === 2 || f === 3 ? p.depth : p.height, x = (a - 0.5) * A, y = (b - 0.5) * B;
+        if (cinta) cara.set(f === 2 ? (A >= B ? [x, y, 0, 0] : [y, x, 0, 0]) : [0.038, 0, 0, 0], k * 4); else cara.set([x, y, A / 2, B / 2], k * 4);
+      }
+      const R = p3Rect(ro); if (R) { a = R[0] + Math.min(1, Math.max(0, a)) * R[2]; b = R[1] + Math.min(1, Math.max(0, b)) * R[3]; }
+      uv[k * 2] = a; uv[k * 2 + 1] = b; rol[k] = P3_RI[ro] ?? P3_RI.body;
+    }
+    if (ix) for (let i = 0; i < ix.length; i++) idx[io + i] = ix[i] + vo; else for (let i = 0; i < n; i++) idx[io + i] = i + vo;
+    io += ix ? ix.length : n; vo += n;
+  }
+  const out = new T.BufferGeometry(), put = (k, a, n) => out.setAttribute(k, new T.BufferAttribute(a, n));
+  put('position', pos, 3); put('normal', nor, 3); put('uv', uv, 2); put('rol', rol, 1); put('cara', cara, 4);
   out.setIndex(new T.BufferAttribute(idx, 1)); out.computeBoundingSphere(); out.computeBoundingBox();
   return out;
 }
 // Palet de 1,2 × 1 m con 4 camadas de 9 cajas y film; `cajas.count` dice cuántas hay puestas.
-function p3Palet(M, meshes) {
-  const T = P3.T, g = new T.Group(), CU = 0.39, CV = 0.33, CH = 0.28, pos = [];
-  const base = new T.Mesh(new T.BoxGeometry(1.2, 0.14, 1.0), M.wood); base.position.y = 0.07; base.castShadow = base.receiveShadow = true; base.userData.anim = true; g.add(base);
+function p3Palet(M, meshes, mat, film) {
+  const T = P3.T, g = new T.Group(), CU = 0.39, CV = 0.33, CH = 0.28, pos = [], mad = [];
+  const tab = (w, h, d, x, y, z) => { const b = new T.BoxGeometry(w, h, d); mad.push({ geo: b, rol: 'wood', m: new T.Matrix4().makeTranslation(x, y, z) }); };
+  for (let i = 0; i < 7; i++) tab(0.13, 0.02, 1.0, -0.535 + i * 0.1783, 0.13, 0);
+  for (const z of [-0.45, 0, 0.45]) { tab(1.2, 0.02, 0.1, 0, 0.11, z); tab(1.2, 0.02, 0.1, 0, 0.01, z); for (const x of [-0.54, 0, 0.54]) tab(0.12, 0.08, 0.1, x, 0.06, z); }
+  const base = new T.Mesh(p3Unir(mad), mat || M.wood), cajas = new T.InstancedMesh(p3Unir([{ geo: new T.BoxGeometry(CU * 0.96, CH * 0.95, CV * 0.96), rol: 'caja' }]), mat || M.caja, 36);
+  mad.forEach(p => p.geo.dispose());
   for (let k = 0; k < 4; k++) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) pos.push([(i - 1) * CU, 0.14 + CH / 2 + k * CH, ((k % 2 ? 2 - j : j) - 1) * CV]);
-  const cajas = new T.InstancedMesh(new T.BoxGeometry(CU * 0.96, CH * 0.95, CV * 0.96), M.caja, 36);
-  cajas.castShadow = cajas.receiveShadow = true; cajas.frustumCulled = false; cajas.userData.anim = true; g.add(cajas);
-  const fh = 4 * CH + 0.04, film = new T.Mesh(new T.BoxGeometry(1.22, fh, 1.02), M.film); film.userData.anim = true; film.renderOrder = 2; g.add(film);
-  if (meshes) meshes.push(base, cajas, film);
-  const P = { g, cajas, film, pos, fh }; p3PaletCargar(P, 36, null, 0); return P;
+  const fh = 4 * CH + 0.04, fl = new T.Mesh(new T.BoxGeometry(1.22, fh, 1.02), film || P3.film);
+  [base, cajas].forEach(o => { o.castShadow = o.receiveShadow = true; o.userData.listo = true; g.add(o); }); cajas.frustumCulled = false;
+  fl.renderOrder = 2; fl.userData = { p3m: fl.material, p3v: true }; g.add(fl);
+  if (mat) [base, cajas].forEach(o => { o.userData.p3m = mat; });
+  if (meshes) meshes.push(base, cajas, fl);
+  const P = { g, cajas, film: fl, pos, fh }; p3PaletCargar(P, 36, null, 0); return P;
+}
+function p3FlujoNuevo(g, polys, mat) {
+  const T = P3.T, ruta = p3Ruta(polys), sp = 0.16, n = Math.ceil(ruta.tot / sp) + 1, partes = {};
+  for (const k of ['vacia', 'llena', 'tapada', 'etiq']) { const im = new T.InstancedMesh(p3GeoBot(k, 0), mat, n); im.count = 0; im.frustumCulled = false; im.receiveShadow = true; im.userData = { bot: k, p3m: mat, anim: true }; g.add(im); partes[k] = im; }
+  const fl = { ruta, sp, n, partes, paso: 0.05, mat }; p3FlujoOrientar(fl, []); return fl;
+}
+function p3FlujoCuadro(fl, t) {
+  const o = p3Obj(), R = fl.ruta, per = fl.n * fl.sp, P = fl.partes, cnt = { vacia: 0, llena: 0, tapada: 0, etiq: 0 }, ult = fl.etapa.length - 1, K = ['vacia', 'llena', 'tapada', 'etiq'];
+  for (let i = 0; i < fl.n; i++) {
+    const s = (i * fl.sp + t * 0.45) % per; if (s >= R.tot) continue;
+    const j = Math.min(ult, Math.floor(s / fl.paso)), k = fl.rampa[j]; if (fl.oculto[j] || k < 0.05) continue;
+    const [x, z, dx, dz] = R.en(s), lat = (((i * 7919) % 97) / 97 - 0.5) * 0.026, q = K[fl.etapa[j]];   // cada botella va un poco corrida y girada
+    o.position.set(x - dz * lat, 0.875, z + dx * lat); o.rotation.set(0, i * 2.4, 0); o.scale.setScalar(k); o.updateMatrix(); P[q].setMatrixAt(cnt[q]++, o.matrix);
+  }
+  for (const k of K) { P[k].count = cnt[k]; P[k].instanceMatrix.needsUpdate = true; }
+}
+// Cinta de botellas (tramos en coordenadas del plano): bandas, bastidor, guías y las botellas que la recorren.
+function p3CintaForma(polys) {
+  const S = P3, T = S.T, g = new T.Group(), M = S.M, meshes = [], mat = p3MatPieza(), bandas = [];
+  for (const path of polys) for (let i = 0; i < path.length - 1; i++) {
+    const [x1, y1] = path[i], [x2, y2] = path[i + 1], len = Math.hypot(x2 - x1, y2 - y1); if (len < 0.05) continue;
+    const ang = Math.atan2(y2 - y1, x2 - x1), co = Math.cos(ang), sn = Math.sin(ang), cx = (x1 + x2) / 2, cz = -(y1 + y2) / 2;
+    const pon = (geo, m, lx, y, lz) => { const q = new T.Mesh(geo, m); q.position.set(cx + lx * co + lz * sn, y, cz - lx * sn + lz * co); q.rotation.y = ang; g.add(q); return q; };
+    bandas.push({ o: pon(new T.BoxGeometry(len + 0.24, 0.03, 0.19), M.banda, 0, 0.86, 0), co, sn, cx, cz });
+    [-1, 1].forEach(sd => { pon(new T.BoxGeometry(len + 0.26, 0.15, 0.022), M.steel, 0, 0.785, sd * 0.115); pon(new T.BoxGeometry(len + 0.24, 0.03, 0.014), M.trim, 0, 1.0, sd * 0.066); });
+    pon(new T.BoxGeometry(len + 0.24, 0.02, 0.22), M.dark, 0, 0.74, 0);
+    const n = Math.max(1, Math.floor(len / 1.8));
+    for (let k = 1; k <= n; k++) {
+      const lx = -len / 2 + len * k / (n + 1);
+      [-1, 1].forEach(sd => { pon(new T.BoxGeometry(0.045, 0.7, 0.045), M.steel, lx, 0.38, sd * 0.11); pon(new T.CylinderGeometry(0.035, 0.045, 0.03, 12), M.dark, lx, 0.015, sd * 0.11); pon(new T.BoxGeometry(0.016, 0.17, 0.016), M.steel, lx, 0.93, sd * 0.13); pon(new T.BoxGeometry(0.014, 0.014, 0.07), M.steel, lx, 1.0, sd * 0.1); });
+      pon(new T.BoxGeometry(0.03, 0.03, 0.2), M.steel, lx, 0.24, 0);
+    }
+    if (len > 2.5) { const lx = len / 2 - 0.35; pon(new T.BoxGeometry(0.18, 0.16, 0.12), M.blue, lx, 0.66, 0.2); const mo = pon(new T.CylinderGeometry(0.06, 0.06, 0.2, 16), M.blue, lx - 0.19, 0.66, 0.2); mo.rotation.set(0, ang, Math.PI / 2, 'YXZ'); }   // motorreductor
+  }
+  const fl = p3FlujoNuevo(g, polys, mat);
+  // la tablilla lleva la distancia recorrida, así avanza junto con las botellas
+  const bg = bandas.map(({ o, co, sn, cx, cz }) => { o.updateMatrix(); const q = p3Unir([{ geo: o.geometry, rol: 'banda', m: o.matrix }]), [s0] = fl.ruta.cerca(cx, cz), d = fl.ruta.en(s0), sg = d[2] * co - d[3] * sn < 0 ? -1 : 1, C = q.attributes.cara; for (let i = 8; i < 12; i++) C.setX(i, s0 + sg * C.getX(i)); g.remove(o); o.geometry.dispose(); return q; });
+  p3Fusionar(g, meshes, mat);
+  const tot = bg.length === 1 ? bg[0] : p3Pegar(bg), bm = new T.Mesh(tot, mat); bm.receiveShadow = true; bm.castShadow = true; bm.userData.p3m = mat; g.add(bm); meshes.push(bm);
+  const a = fl.ruta.en(fl.ruta.tot * 0.35);
+  return { g, meshes, mat, fl, ancla: [a[0], a[1]] };
+}
+// Pega geometrías que ya tienen rol y cara.
+function p3Pegar(gs) {
+  const T = P3.T, out = new T.BufferGeometry(), ix = []; let vo = 0;
+  for (const k of ['position', 'normal', 'uv', 'rol', 'cara']) { const A = gs[0].attributes[k], t = new A.array.constructor(gs.reduce((a, g) => a + g.attributes[k].array.length, 0)); let o = 0; gs.forEach(g => { t.set(g.attributes[k].array, o); o += g.attributes[k].array.length; }); out.setAttribute(k, new T.BufferAttribute(t, A.itemSize)); }
+  gs.forEach(g => { for (const i of g.index.array) ix.push(i + vo); vo += g.attributes.position.count; g.dispose(); });
+  out.setIndex(ix); out.computeBoundingSphere(); out.computeBoundingBox(); return out;
 }
 function p3PaletCargar(P, n, f, film) {
   const o = p3Obj(), m = Math.min(36, f != null ? n + 1 : n);
@@ -1965,13 +2307,6 @@ const P3_FIJO = new Set(['despal', 'despal3', 'armadora', 'envolvedora']);
 const P3_CAJAS = new Set(['cerradora', 'etiqcaja', 'rodillos', 'giratoria', 'magazin']);
 const p3EjeMundo = m => { const [ux, uz] = m.ejeU || [1, 0], r = m.g.rotation.y, c = Math.cos(r), s = Math.sin(r); return [ux * c + uz * s, -ux * s + uz * c]; };
 function p3Dentro(m, x, z, marg = 0) { const X = x - m.g.position.x, Z = z - m.g.position.z, r = m.g.rotation.y, c = Math.cos(r), s = Math.sin(r); return Math.abs(X * c - Z * s) < m.w / 2 + marg && Math.abs(X * s + Z * c) < m.d / 2 + marg; }
-function p3FlujoNuevo(g, polys, Mp) {
-  const T = P3.T, ruta = p3Ruta(polys), sp = 0.16, n = Math.ceil(ruta.tot / sp) + 1;
-  p3PartesBotella('etiq', Mp);   // arma las geometrías compartidas
-  const mk = (geo, mat, off) => { const im = new T.InstancedMesh(geo, mat, n); im.count = 0; im.frustumCulled = false; im.castShadow = true; im.userData.anim = true; g.add(im); return { im, off }; };
-  const partes = { verde: mk(p3GeoBotella(), Mp.vacia, 0), vino: mk(p3GeoBotella(), Mp.vino, 0), etiq: mk(P3._geoEt, Mp.etiq, 0.115), caps: mk(P3._geoCa, Mp.caps, 0.268) };
-  const fl = { ruta, sp, n, partes, paso: 0.05 }; p3FlujoOrientar(fl, []); return fl;
-}
 // Sentido de la cinta (las etapas crecen a lo largo), cómo va la botella en cada punto y dónde la tapa un equipo.
 // También fija mc.dir de los equipos que están sobre la cinta. Devuelve esos equipos.
 function p3FlujoOrientar(fl, maq) {
@@ -1996,36 +2331,6 @@ function p3FlujoOrientar(fl, maq) {
   info.forEach(q => { if (P3_FIJO.has(q.m.tipo)) return; const [, , tx, tz] = R.en(q.s), [ux, uz] = p3EjeMundo(q.m); q.m.dir = ux * tx + uz * tz < 0 ? -1 : 1; });
   Object.assign(fl, { etapa, oculto, rampa });
   return info.map(q => q.m);
-}
-function p3FlujoCuadro(fl, t) {
-  const o = p3Obj(), R = fl.ruta, per = fl.n * fl.sp, P = fl.partes, cnt = { verde: 0, vino: 0, etiq: 0, caps: 0 }, ult = fl.etapa.length - 1;
-  o.rotation.set(0, 0, 0);
-  const put = (key, x, z, k) => { const p = P[key]; o.position.set(x, 0.875 + p.off, z); o.scale.setScalar(k); o.updateMatrix(); p.im.setMatrixAt(cnt[key]++, o.matrix); };
-  for (let i = 0; i < fl.n; i++) {
-    const s = (i * fl.sp + t * 0.45) % per; if (s >= R.tot) continue;
-    const j = Math.min(ult, Math.floor(s / fl.paso)), k = fl.rampa[j]; if (fl.oculto[j] || k < 0.05) continue;
-    const [x, z] = R.en(s), e = fl.etapa[j];
-    if (!e) put('verde', x, z, k); else { put('vino', x, z, k); if (e >= 2) put('caps', x, z, k); if (e >= 3) put('etiq', x, z, k); }
-  }
-  for (const key in P) { P[key].im.count = cnt[key]; P[key].im.instanceMatrix.needsUpdate = true; }
-}
-// Cinta de botellas (tramos en coordenadas del plano): bandas, bastidor, guías y las botellas que la recorren.
-function p3CintaForma(polys) {
-  const S = P3, T = S.T, g = new T.Group(), top = p3Mat('belt'), frame = p3Mat('steel'), guia = p3Mat('trim'), dark = p3Mat('dark'), meshes = [];
-  const Mp = Object.assign({ vacia: p3Mat('vacia') }, p3MatsProd(p3Producto()));
-  for (const path of polys) for (let i = 0; i < path.length - 1; i++) {
-    const [x1, y1] = path[i], [x2, y2] = path[i + 1], len = Math.hypot(x2 - x1, y2 - y1); if (len < 0.05) continue;
-    const ang = Math.atan2(y2 - y1, x2 - x1), co = Math.cos(ang), sn = Math.sin(ang), cx = (x1 + x2) / 2, cz = -(y1 + y2) / 2;
-    const pon = (geo, mat, lx, y, lz) => { const m = new T.Mesh(geo, mat); m.position.set(cx + lx * co + lz * sn, y, cz - lx * sn + lz * co); m.rotation.y = ang; m.castShadow = true; m.receiveShadow = true; g.add(m); meshes.push(m); };
-    pon(new T.BoxGeometry(len + 0.24, 0.07, 0.24), top, 0, 0.84, 0);
-    pon(new T.BoxGeometry(len + 0.24, 0.1, 0.3), frame, 0, 0.76, 0);
-    [-1, 1].forEach(sd => pon(new T.BoxGeometry(len + 0.24, 0.025, 0.02), guia, 0, 1.02, sd * 0.1));
-    const n = Math.floor(len / 1.8);
-    for (let k = 1; k <= n; k++) { const lx = -len / 2 + len * k / (n + 1); pon(new T.BoxGeometry(0.05, 0.71, 0.05), frame, lx, 0.355, 0); [-1, 1].forEach(sd => pon(new T.BoxGeometry(0.02, 0.16, 0.02), guia, lx, 0.94, sd * 0.1)); }
-  }
-  p3Fusionar(g, meshes);
-  const fl = p3FlujoNuevo(g, polys, Mp), a = fl.ruta.en(fl.ruta.tot * 0.35);
-  return { g, meshes, top, frame, dark, fl, ancla: [a[0], a[1]], mats: [top, frame, guia, dark].concat(Object.values(Mp).flat()) };
 }
 
 // ── autoelevador ──
@@ -2052,42 +2357,71 @@ function p3Holgura(O, x, z, dx, dz, max, excl, r = 0.62) {
   }
   return max;
 }
-// Autoelevador eléctrico chico: horquilla adelante (+x), mástil, protector, contrapeso y luz azul de seguridad.
-function p3Autoelevador() {
-  const T = P3.T, g = new T.Group(), horq = new T.Group(), meshes = [];
-  const M = { body: p3Mat('trim'), dark: p3Mat('dark'), steel: p3Mat('steel'), frame: p3Mat('frame') };
-  const bx = (par, lx, ly, lz, x, y, z, mat) => { const m = new T.Mesh(new T.BoxGeometry(lx, ly, lz), mat); m.position.set(x, y + ly / 2, z); m.castShadow = true; m.receiveShadow = true; par.add(m); meshes.push(m); return m; };
-  const rueda = (x, r, z) => { const m = new T.Mesh(new T.CylinderGeometry(r, r, 0.16, 20), M.dark); m.rotation.x = Math.PI / 2; m.position.set(x, r, z); m.castShadow = true; g.add(m); meshes.push(m); };
+function p3Autoelevador(mat) {
+  const S = P3, T = S.T, g = new T.Group(), horq = new T.Group(), meshes = [], M = S.M;
+  const bx = (par, lx, ly, lz, x, y, z, m, rz = 0) => { const q = new T.Mesh(new T.BoxGeometry(lx, ly, lz), m); q.position.set(x, y + ly / 2, z); q.rotation.z = rz; par.add(q); return q; };
+  const rueda = (x, r, z) => { const m = new T.Mesh(new T.CylinderGeometry(r, r, 0.17, 24), M.dark); m.rotation.x = Math.PI / 2; m.position.set(x, r, z); g.add(m); const c = new T.Mesh(new T.CylinderGeometry(r * 0.5, r * 0.5, 0.18, 16), M.steel); c.rotation.x = Math.PI / 2; c.position.set(x, r, z); g.add(c); };
   [-1, 1].forEach(s => { rueda(0.42, 0.2, s * 0.4); rueda(-0.6, 0.17, s * 0.4); });
-  bx(g, 1.25, 0.4, 0.86, -0.1, 0.17, 0, M.body);
-  bx(g, 0.34, 0.66, 0.9, -0.62, 0.14, 0, M.dark);
-  bx(g, 0.42, 0.08, 0.9, 0.3, 0.57, 0, M.body);
-  bx(g, 0.34, 0.1, 0.5, -0.28, 0.57, 0, M.dark); bx(g, 0.08, 0.42, 0.5, -0.44, 0.67, 0, M.dark);
-  const vol = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.025, 20), M.dark); vol.position.set(0.14, 1.0, 0); vol.rotation.z = 0.55; g.add(vol); meshes.push(vol);
+  bx(g, 1.25, 0.4, 0.86, -0.1, 0.17, 0, M.accent);
+  bx(g, 0.34, 0.66, 0.9, -0.62, 0.14, 0, M.dark); bx(g, 0.3, 0.2, 0.86, -0.6, 0.78, 0, M.accent);
+  bx(g, 0.42, 0.08, 0.9, 0.3, 0.57, 0, M.accent);
+  bx(g, 0.4, 0.1, 0.5, -0.24, 0.57, 0, M.dark); bx(g, 0.09, 0.46, 0.48, -0.44, 0.66, 0, M.dark, 0.12);
+  const col = new T.Mesh(new T.CylinderGeometry(0.018, 0.018, 0.42, 8), M.dark); col.position.set(0.2, 0.83, 0); col.rotation.z = 0.45; g.add(col);
+  const vol = new T.Mesh(new T.TorusGeometry(0.13, 0.015, 8, 24), M.dark); vol.position.set(0.11, 1.02, 0); vol.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(-0.43, 0.9, 0).normalize()); g.add(vol);
+  // conductor: casco, chaleco y brazos al volante
+  bx(g, 0.24, 0.46, 0.38, -0.25, 0.67, 0, M.handle); bx(g, 0.245, 0.05, 0.385, -0.25, 0.86, 0, M.white);
+  const cab = new T.Mesh(new T.SphereGeometry(0.1, 16, 12), M.card); cab.position.set(-0.22, 1.25, 0); g.add(cab);
+  const cas = new T.Mesh(new T.SphereGeometry(0.125, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.white); cas.position.set(-0.22, 1.27, 0); g.add(cas); bx(g, 0.1, 0.015, 0.17, -0.09, 1.265, 0, M.white);
+  [-1, 1].forEach(s => { bx(g, 0.36, 0.08, 0.08, -0.07, 0.94, s * 0.17, M.handle, 0.18); bx(g, 0.42, 0.13, 0.13, -0.02, 0.66, s * 0.11, M.panel); });
   [-0.5, 0.3].forEach(x => [-1, 1].forEach(s => bx(g, 0.05, 1.45, 0.05, x, 0.6, s * 0.4, M.frame)));
-  bx(g, 0.88, 0.05, 0.86, -0.1, 2.05, 0, M.frame);
+  bx(g, 0.88, 0.05, 0.86, -0.1, 2.05, 0, M.frame); [-0.24, 0, 0.24].forEach(z => bx(g, 0.86, 0.03, 0.03, -0.1, 2.08, z, M.dark));
   [-1, 1].forEach(s => bx(g, 0.07, 2.08, 0.07, 0.6, 0.12, s * 0.28, M.steel));
   bx(g, 0.07, 0.06, 0.63, 0.6, 2.14, 0, M.steel); bx(g, 0.07, 0.05, 0.63, 0.6, 1.2, 0, M.steel);
   g.add(horq);
   bx(horq, 0.05, 0.55, 0.78, 0.67, 0.07, 0, M.dark);
   [-1, 1].forEach(s => bx(horq, 0.03, 0.55, 0.03, 0.68, 0.62, s * 0.37, M.dark)); bx(horq, 0.03, 0.03, 0.78, 0.68, 1.15, 0, M.dark);
   [-1, 1].forEach(s => bx(horq, 1.15, 0.045, 0.1, 1.245, 0.05, s * 0.26, M.dark));
-  const luzMat = new T.MeshStandardMaterial({ color: 0x1f4fa0, emissive: 0x3fa9f5, emissiveIntensity: 1.3, transparent: true }); luzMat.userData = { base: 1 };
-  const luz = new T.Mesh(new T.CylinderGeometry(0.06, 0.07, 0.08, 14), luzMat); luz.position.set(-0.45, 2.14, 0.32); g.add(luz);
-  const plano = (w, d, color, op, x) => { const mat = new T.MeshBasicMaterial({ map: p3Tex('glow'), color, transparent: true, opacity: op, depthWrite: false }); mat.userData = { base: op }; const m = new T.Mesh(new T.PlaneGeometry(w, d), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.016, 0); m.renderOrder = 2; g.add(m); return m; };
-  const spot = plano(1.1, 1.1, 0x3fa9f5, 0.8, 2.9), som = plano(2.6, 1.6, 0x000000, 0.4, 0.05);
-  p3Fusionar(g, meshes);
-  return { g, horq, spot, mats: Object.values(M).concat(luzMat, spot.material, som.material) };
+  const luz = new T.Mesh(new T.CylinderGeometry(0.06, 0.07, 0.08, 14), M.azul); luz.position.set(-0.45, 2.16, 0.32); g.add(luz);
+  p3Fusionar(g, meshes, mat); g.userData.huella = null;
+  const plano = (w, d, color, op, x) => { const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ map: p3Tex('glow'), color, transparent: true, opacity: op, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.016, 0); m.renderOrder = 2; m.userData.p3m = m.material; m.userData.p3v = true; g.add(m); return m; };
+  const spot = plano(1.1, 1.1, 0x3fa9f5, 0.8, 2.9); plano(2.8, 1.7, 0x000000, 0.5, 0.05);
+  return { g, horq, spot };
 }
 // Arma el autoelevador, el palet que lleva y los dos palets de la playa de una envolvedora.
 function p3AutoNuevo(mc, escena) {
-  const A = p3Autoelevador(), M = mc.M, carga = p3Palet(M); p3PaletCargar(carga, 36, null, 1);
-  const playa = [0, 1].map(() => { const Mc = { wood: M.wood.clone(), caja: M.caja.map(m => m.clone()), film: M.film.clone() }; const p = p3Palet(Mc); p3PaletCargar(p, 36, null, 1); p.mats = [Mc.wood, ...Mc.caja, Mc.film]; return p; });
+  const S = P3, M = mc.M, A = p3Autoelevador(mc.mat), carga = p3Palet(M, null, mc.mat); p3PaletCargar(carga, 36, null, 1);
+  const playa = [0, 1].map(() => { const mat = p3MatPieza({ trama: true }), film = p3MatVidrio('#F4F8FA', 0.2, 0.62, 0.22), p = p3Palet(M, null, mat, film); p3PaletCargar(p, 36, null, 1); p.mat = mat; p.mf = film; return p; });
   const grupos = [A.g, carga.g, ...playa.map(p => p.g)];
   grupos.forEach(x => escena.add(x));
-  mc.extras = (mc.extras || []).concat(grupos);
-  mc.mats.push(...A.mats, ...playa.flatMap(p => p.mats));
+  mc.extras = (mc.extras || []).concat(grupos); mc.matsX = playa.flatMap(p => [p.mat, p.mf]);
   return { mc, a: mc.anim.find(x => x.k === 'env'), A, carga, playa, fase: (p3Hash(mc.id) % 97) / 97 * P3_CICLO, ok: false };
+}
+function p3Cinta(id) {
+  const e = IX.eq[id]; if (!e) return null;
+  const S = P3, c = p3CintaForma(P3_CINTAS[id]), p0 = P3_CINTAS[id][0], [bx, by] = p0[Math.min(1, p0.length - 1)];
+  const bz = p3Baliza(c.g, c.meshes, bx, 0.88, -by, c.mat);
+  c.meshes.forEach(m => m.userData.eqId = id);
+  S.scene.add(c.g);
+  return Object.assign(c, { id, e, bz });
+}
+function p3Quitar(obj) {
+  [obj.g, ...(obj.extras || [])].forEach(g => {
+    P3.scene.remove(g);
+    g.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); const m = o.userData.p3m || o.material; if (m && !m.userData.comun) m.dispose(); });
+  });
+  P3.sombra = true;
+}
+function p3MarchaCuadro(t) {
+  const S = P3;
+  S.uni.uAv.value = (t * 0.45) % 0.762;   // las tablillas avanzan con las botellas
+  for (const m of S.maq.values()) { if (m.auto) p3AutoCuadro(m.auto, t); p3AnimMaquina(m, t); }
+  for (const b of S.cintas) if (b.fl) p3FlujoCuadro(b.fl, t);
+}
+// Atenúa un equipo que no es de la línea elegida (o lo devuelve a su aspecto).
+function p3Tenue(obj, on) {
+  if (obj.tenue === !on && obj.vestido) return; obj.tenue = !on; obj.vestido = true;
+  [obj.g, ...(obj.extras || [])].forEach(g => g.traverse(o => { const m = o.userData.p3m; if (!m) return; o.material = on ? m : o.userData.p3v ? P3.nada : P3.fantasma; if (!o.userData.p3v && !o.userData.bot) o.castShadow = on; }));
+  P3.sombra = true;
 }
 // Busca de qué lado entrar al plato (sin el mástil) y hacia dónde dejar el palet; si no hay lugar, no aparece.
 function p3AutoRuta(q, O) {
@@ -2142,21 +2476,7 @@ function p3AutoCuadro(q, t) {
     let al = 1;
     if (j === slot) { if (c >= 36.5 && c < 38.5) al = 1 - (c - 36.5) / 2; else if (c >= 38.5 && c < 40.4) al = 0; }
     p.g.visible = al > 0.01;
-    p.mats.forEach(m => { const b = m.userData.base ?? 1; m.opacity = (q.mc.tenue ? 0.12 : b) * al; m.depthWrite = al > 0.99 && !q.mc.tenue && b === 1; });
-  });
-}
-function p3Cinta(id) {
-  const e = IX.eq[id]; if (!e) return null;
-  const S = P3, c = p3CintaForma(P3_CINTAS[id]), p0 = P3_CINTAS[id][0], [bx, by] = p0[Math.min(1, p0.length - 1)];
-  const bz = p3Baliza(c.g, c.meshes, bx, 0.88, -by, { steel: c.frame, dark: c.dark });
-  c.meshes.forEach(m => m.userData.eqId = id);
-  S.scene.add(c.g);
-  return Object.assign(c, { id, e, bz, mats: c.mats.concat(bz.mats) });
-}
-function p3Quitar(obj) {
-  [obj.g, ...(obj.extras || [])].forEach(g => {
-    P3.scene.remove(g);
-    g.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && !Array.isArray(o.material)) o.material.dispose(); });
+    p.mat.userData.u.uVer.value = al; p.mf.opacity = al;
   });
 }
 // Lugares libres en la zona "sin ubicar", de izquierda a derecha, para los equipos sin posición.
@@ -2195,7 +2515,7 @@ function p3Sincronizar() {
   for (const [id, mc] of S.maq) if (!vistos.has(id)) { p3Quitar(mc); S.maq.delete(id); }
   S.cintas = S.cintas.filter(b => { if (IX.eq[b.id]) { b.e = IX.eq[b.id]; return true; } p3Quitar(b); return false; });
   Object.keys(P3_CINTAS).forEach(id => { if (!S.cintas.some(b => b.id === id)) { const b = p3Cinta(id); if (b) S.cintas.push(b); } });
-  S.picks = [...S.maq.values()].flatMap(m => m.meshes).concat(S.cintas.flatMap(b => b.meshes));
+  S.picks = [...S.maq.values()].flatMap(m => m.meshes).concat(S.cintas.flatMap(b => b.meshes)).filter(o => !o.userData.bot);
   if (p3.sel && !IX.eq[p3.sel]) p3.sel = null;
   p3Flujo();
   p3Aplicar();
@@ -2215,39 +2535,31 @@ function p3Flujo() {
   const O = p3Obstaculos(maq, S.cintas.map(b => P3_CINTAS[b.id]), S.plano.estructura, [-2, -56, 58, 2]);
   maq.filter(m => m.tipo === 'envolvedora').forEach(m => { if (!m.auto) m.auto = p3AutoNuevo(m, S.scene); if (m.sinUbicar) m.auto.ok = false; else p3AutoRuta(m.auto, O); });
   p3MarchaCuadro(S.reloj);
-  S.dirty = true;
+  p3Brillos(); S.contacto.sucio = S.dirty = S.sombra = true;
 }
 // Los equipos de cajas corren hacia la envolvedora (o se alejan de la encajonadora si la línea no tiene).
 function p3Hacia(m, obj, alejar) { const [ux, uz] = p3EjeMundo(m), d = ux * (obj.g.position.x - m.g.position.x) + uz * (obj.g.position.z - m.g.position.z); m.dir = (d < 0) !== !!alejar ? -1 : 1; }
-function p3MarchaCuadro(t) {
-  const S = P3;
-  for (const m of S.maq.values()) { if (m.auto) p3AutoCuadro(m.auto, t); p3AnimMaquina(m, t); }
-  for (const b of S.cintas) if (b.fl) p3FlujoCuadro(b.fl, t);
-}
 
-// ── colores por capa, leyenda y resaltado ──
 function p3Aplicar() {
   const S = P3; if (!S) return;
   const dat = S.dat = p3Datos(), c = v => new S.T.Color(p3Css(v));
   const col = { vencido: c('--s-crit'), proximo: c('--s-warn'), ok: c('--s-ok'), na: c('--na'), pend: c('--s-pend') };
   const luz = { vencido: 0, proximo: 1, pend: 1, ok: 2 };   // torre: rojo arriba, ámbar al medio, verde abajo
-  const cuerpo = c('--s-inox'), lo = c('--ramp-uso-lo'), hi = c('--ramp-uso-hi');
+  const lo = c('--ramp-uso-lo'), hi = c('--ramp-uso-hi');
   const claveDe = id => p3Clave(id, dat);
   const colorDe = id => { if (p3.capa === 'uso') { const u = dat.uso[id]; return u == null ? col.na : lo.clone().lerp(hi, Math.sqrt(u / dat.maxUso)); } return col[claveDe(id)]; };
-  const fade = (obj, on) => { obj.tenue = !on; obj.mats.forEach(m => { const b = m.userData.base ?? 1; m.opacity = on ? b : 0.12; m.depthWrite = on && b === 1; }); };
-  const baliza = (bz, id, cc) => { bz.b.visible = p3.capa !== 'uso'; p3Encender(bz, p3.capa === 'uso' ? -1 : (luz[claveDe(id)] ?? -1), cc); };
+  const baliza = (bz, id, cc) => { const ve = p3.capa !== 'uso'; if (bz.b.visible !== ve) S.sombra = true; bz.b.visible = ve; p3Encender(bz, ve ? (luz[claveDe(id)] ?? -1) : -1, cc); };
+  const tinte = (mat, id, cc) => mat.userData.u.uTinte.value.set(cc.r, cc.g, cc.b, p3.capa === 'uso' && dat.uso[id] != null ? 1 : 0);
   for (const mc of S.maq.values()) {
     const cc = colorDe(mc.id);
-    mc.halo.material.color.copy(cc); baliza(mc.bz, mc.id, cc);
-    mc.cuerpo.forEach(m => m.color.copy(p3.capa === 'uso' && dat.uso[mc.id] != null ? cc : cuerpo));
-    fade(mc, p3Visible(mc.e) && si(mc.e.activo));
+    mc.halo.material.color.copy(cc); baliza(mc.bz, mc.id, cc); tinte(mc.mat, mc.id, cc);
+    p3Tenue(mc, p3Visible(mc.e) && si(mc.e.activo));
   }
   for (const b of S.cintas) {
     const cc = colorDe(b.id);
-    baliza(b.bz, b.id, cc);
-    b.top.color.copy(p3.capa === 'uso' && dat.uso[b.id] != null ? cc : c('--s-inox2'));
-    fade(b, p3Visible(b.e));
+    baliza(b.bz, b.id, cc); tinte(b.mat, b.id, cc); p3Tenue(b, p3Visible(b.e));
   }
+  p3Brillos();
   S.etiq.forEach(el => el.remove()); S.etiq.clear();   // se rehacen con el color de la capa
   p3Resaltar(); p3Leyenda();
 }
@@ -2258,8 +2570,27 @@ function p3Resaltar() {
     mc.halo.material.opacity = !vis ? 0.05 : (mc.id === p3.sel || mc.id === p3.hover) ? 1 : 0.85;
     mc.sel.visible = mc.id === p3.sel;
   }
-  for (const b of S.cintas) b.top.emissive.setHex(b.id === p3.sel ? 0x553311 : 0x000000);
+  for (const b of S.cintas) b.mat.userData.u.uSel.value = b.id === p3.sel ? 1 : 0;
   S.dirty = true;
+}
+function p3Tema() {
+  const S = P3; if (!S) return;
+  const c = v => new S.T.Color(p3Css(v)), oscuro = !document.body.classList.contains('light'), C = S.uni.uCol.value, p = P3_PROD[p3Producto()];
+  S.scene.background = c('--s-bg');
+  S.pisoMat.top.color.copy(c('--s-floor')); S.pisoMat.lado.color.copy(c('--s-floor-side'));
+  Object.entries(P3_ROL).forEach(([k, v]) => { if (P3_RI[k] != null) C[P3_RI[k]].copy(c(v)); });
+  C[P3_RI.screen].set('#fff'); C[P3_RI.banda].copy(c('--s-inox2')).multiplyScalar(0.8); C[P3_RI.azul].set('#1f4fa0');
+  C[P3_RI.vacia].set('#2F7A3D'); C[P3_RI.vino].set(p.vino); C[P3_RI.caps].set(p.caps);
+  C[P3_RI.muro].copy(c('--s-walls')); C[P3_RI.corte].copy(c('--s-walls')).multiplyScalar(0.62); C[P3_RI.col].copy(c('--s-cols'));
+  ['--s-crit', '--s-warn', '--s-ok'].forEach((v, i) => C[P3_RI['luz' + i]].copy(c(v)));
+  const foco = c('--focus'); for (const mc of S.maq.values()) mc.sel.material.color.copy(foco);
+  // de día entra más luz; en modo oscuro la nave queda con los tubos y reflejos más bajos
+  S.kEnv = oscuro ? 0.6 : 0.85; S.scene.traverse(o => { [o.material, o.userData.p3m].forEach(m => { if (m && m.isMeshStandardMaterial) m.envMapIntensity = S.kEnv; }); });
+  S.pisoMat.top.envMapIntensity = S.kEnv * 0.75;
+  [S.vidrio, S.film, S.fantasma].forEach(m => { m.envMapIntensity = S.kEnv; });
+  S.hemi.intensity = oscuro ? 0.05 : 0.12; S.sol.intensity = oscuro ? 1.5 : 2.1; S.renderer.toneMappingExposure = oscuro ? 1 : 1.04;
+  S.baseMat.opacity = oscuro ? 0.6 : 0.28;
+  p3DibujarPlano(); p3Aplicar();
 }
 function p3Leyenda() {
   const el = $('#p3legend'); if (!el || !D) return;
@@ -2278,19 +2609,6 @@ function p3Leyenda() {
       <div class="row small tnum" style="justify-content:space-between"><span>0 h</span><span>${fmt(dat.maxUso / 4)} h</span><span>${fmt(dat.maxUso)} h</span></div>`;
   }
 }
-function p3Tema() {
-  const S = P3; if (!S) return;
-  const c = v => new S.T.Color(p3Css(v)), oscuro = !document.body.classList.contains('light');
-  S.scene.background = c('--s-bg');
-  S.pisoMat.top.color.copy(c('--s-floor')); S.pisoMat.lado.color.copy(c('--s-floor-side'));
-  S.muroMat.color.copy(c('--s-walls')); S.colMat.color.copy(c('--s-cols'));
-  const tono = {}; Object.entries(P3_ROL).forEach(([k, v]) => tono[k] = c(v));
-  const foco = c('--focus');
-  for (const mc of S.maq.values()) { mc.mats.forEach(m => { if (tono[m.userData.role]) m.color.copy(tono[m.userData.role]); }); mc.sel.material.color.copy(foco); }
-  for (const b of S.cintas) b.mats.forEach(m => { if (tono[m.userData.role]) m.color.copy(tono[m.userData.role]); });
-  S.hemi.intensity = oscuro ? 0.7 : 0.95; S.sol.intensity = oscuro ? 1.05 : 1.45;
-  p3DibujarPlano(); p3Aplicar();
-}
 
 // ── cámara ──
 function p3Animar(pos, tgt, zoom) {
@@ -2305,16 +2623,18 @@ function p3CajaDe(ids) {
   ids.forEach(id => { const mc = S.maq.get(id); if (mc && !mc.sinUbicar) box.expandByObject(mc.g); const b = S.cintas.find(x => x.id === id); if (b) box.expandByObject(b.g); });
   return box.isEmpty() ? null : box;
 }
-// Centro y zoom para ver la caja entera mirando desde la dirección off (proyecta sus esquinas).
-function p3Encaje(box, off, zMin) {
-  const S = P3, T = S.T, c = box.getCenter(new T.Vector3()).setY(0);
-  const R = new T.Matrix4().lookAt(off, new T.Vector3(), S.cam.up).transpose();   // mundo → cámara
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (const x of [box.min.x, box.max.x]) for (const y of [0, Math.min(box.max.y, 2)]) for (const z of [box.min.z, box.max.z]) {
-    const v = new T.Vector3(x - c.x, y, z - c.z).applyMatrix4(R);
-    x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+// Centro y zoom para ver la caja entera mirando desde la dirección off (proyecta sus esquinas). `plana`: sin contar la
+// perspectiva; es la medida con la que se guarda la vista de inicio.
+function p3Encaje(box, off, zMin, plana) {
+  const S = P3, T = S.T, c = box.getCenter(new T.Vector3()).setY(0), tan = Math.tan(p3Fov(off.y / off.length()) * Math.PI / 360);
+  const R = new T.Matrix4().lookAt(off, new T.Vector3(), S.cam.up).transpose(), esq = [];   // mundo → cámara
+  for (const x of [box.min.x, box.max.x]) for (const y of [0, Math.min(box.max.y, 2)]) for (const z of [box.min.z, box.max.z]) esq.push(new T.Vector3(x - c.x, y, z - c.z).applyMatrix4(R));
+  let zoom = 0;
+  for (let i = 0; i < (plana ? 1 : 5); i++) {
+    const d = zoom ? S.cam.top / zoom / tan : Infinity; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const v of esq) { const k = 1 / Math.max(0.3, 1 - v.z / d); x0 = Math.min(x0, v.x * k); x1 = Math.max(x1, v.x * k); y0 = Math.min(y0, v.y * k); y1 = Math.max(y1, v.y * k); }
+    zoom = Math.min(2 * S.cam.right / Math.max(4, (x1 - x0) * 1.08), 2 * S.cam.top / Math.max(4, (y1 - y0) * 1.1));
   }
-  const zoom = Math.min(2 * S.cam.right / Math.max(4, (x1 - x0) * 1.08), 2 * S.cam.top / Math.max(4, (y1 - y0) * 1.1));
   return { centro: c, zoom: Math.min(S.controls.maxZoom, Math.max(zMin || S.controls.minZoom, zoom)) };
 }
 function p3Encuadre(animar = true) {
@@ -2360,7 +2680,7 @@ function p3Etiquetas() {
   for (const [id, el] of S.etiq) if (!quiero.has(id) || !el.isConnected) { el.remove(); S.etiq.delete(id); }
   for (const id of quiero) {
     const v = p3Ancla(id); if (!v) continue;
-    v.project(S.cam);
+    v.project(S.ojo);
     let el = S.etiq.get(id);
     if (!el) { el = document.createElement('div'); el.className = 'mlabel'; el.innerHTML = p3TextoEtiqueta(id); cont.appendChild(el); S.etiq.set(id, el); }
     el.classList.toggle('sel', id === p3.sel);
@@ -2373,7 +2693,7 @@ function p3Etiquetas() {
 function p3Tocar(ev) {
   const S = P3, r = S.renderer.domElement.getBoundingClientRect();
   S.ptr.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
-  S.ray.setFromCamera(S.ptr, S.cam);
+  S.ray.setFromCamera(S.ptr, S.ojo);
   for (const h of S.ray.intersectObjects(S.picks, false)) { const id = h.object.userData.eqId, e = id && IX.eq[id]; if (e && p3Visible(e)) return id; }
   return null;
 }
@@ -2385,7 +2705,7 @@ function p3Punteros() {
     if (!p3.editar || ev.button > 0) return;
     const id = p3Tocar(ev), mc = id && S.maq.get(id), hit = new T.Vector3();
     if (!mc || !S.ray.ray.intersectPlane(S.piso, hit)) return;
-    arrastre = { mc, off: hit.sub(mc.g.position), movio: false };
+    arrastre = { mc, off: hit.sub(mc.g.position), movio: false }; S.arrastra = true;
     S.controls.enabled = false; el.setPointerCapture(ev.pointerId); el.style.cursor = 'grabbing';
     p3Elegir(id);
   }, { capture: true });
@@ -2395,7 +2715,7 @@ function p3Punteros() {
       const hit = new T.Vector3();
       if (S.ray.ray.intersectPlane(S.piso, hit)) {
         const p = hit.sub(arrastre.off), q = v => Math.round(v * 20) / 20;   // pasos de 5 cm
-        arrastre.mc.g.position.set(q(p.x), 0, q(p.z)); arrastre.movio = true; S.dirty = true;
+        arrastre.mc.g.position.set(q(p.x), 0, q(p.z)); arrastre.movio = true; S.dirty = S.sombra = true; p3Brillos();
       }
       return;
     }
@@ -2404,7 +2724,7 @@ function p3Punteros() {
     if (id !== p3.hover) { p3.hover = id; el.style.cursor = id ? (p3.editar && S.maq.has(id) ? 'grab' : 'pointer') : ''; p3Resaltar(); }
   });
   el.addEventListener('pointerup', ev => {
-    if (arrastre) { const { mc, movio } = arrastre; arrastre = null; S.controls.enabled = true; el.style.cursor = 'grab'; if (movio) p3Movido(mc); return; }
+    if (arrastre) { const { mc, movio } = arrastre; arrastre = null; S.arrastra = false; S.controls.enabled = true; el.style.cursor = 'grab'; if (movio) p3Movido(mc); return; }
     if (!abajo || Math.hypot(ev.clientX - abajo[0], ev.clientY - abajo[1]) > 6) return;
     p3Elegir(p3Tocar(ev));
   });
