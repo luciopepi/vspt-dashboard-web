@@ -112,3 +112,11 @@ Reglas para el HTML:
     Buscador, "Por día de la semana" y "Detalle por fecha" (`busVolumenHTML`: días trabajados, cajas, C9L,
     botellas, horas de producción y de paro). Las horas extra se traen sólo con el botón "+ Horas extra"
     (`?tabla=he` por `pedirJson`, a demanda; son de toda la planta).
+16. **Pestaña DPP (24-dic, sólo v15, API 2026-12-24a o posterior).** Diferencia de Proceso Productivo: mermas
+    reales vs presupuesto, con el formato del tablero "Control de Gestión & Pérdidas" del área. Pide
+    `?tabla=dpp` por `pedirJson` al abrir la pestaña (~16 KB; nunca en la carga inicial) y `&fresco=1` con el
+    botón "Sincronizar". No espera a OPINONA ni usa los filtros laterales. Vista 1: insumos secos por tipo y
+    resumen del último mes; vista 2: insumo seco, semielaborado y vino, con el año anterior y el presupuesto
+    (YTD = promedio simple de los meses cargados, los mismos en las tres series; el vino llega neteado). Sólo
+    lectura: se corrige en la planilla, cuyo link llega por la API. Este repo es público: ni el link ni los datos
+    de la planilla van acá. Con una API anterior avisa que falta publicarla.
