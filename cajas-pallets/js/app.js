@@ -133,7 +133,7 @@
     oc.value = "custom"; oc.textContent = "Medidas a mano (sliders)";
     ogc.appendChild(oc); sel.appendChild(ogc);
 
-    const valid = (state.box.preset in E.BOTTLES) ? state.box.preset : Object.keys(E.BOTTLES)[0];
+    const valid = (state.box.preset in E.BOTTLES) ? state.box.preset : E.BOTTLES["00027909"] ? "00027909" : Object.keys(E.BOTTLES)[0];   // al abrir: Suyai/Nevada verde con rosca (mismas medidas que la primera del catálogo)
     setBottleState(valid, false);
     sel.value = valid;
     sel.addEventListener("change", () => setBottleState(sel.value, true));
@@ -228,6 +228,14 @@
     paint();
   }
 
+  // datos de la botella elegida que usa la vista 3D
+  function completarCaja(b) {
+    const c = E.BOTTLES[state.box.preset] || {};
+    b.glass = state.box.glass; b.label = c.label || "";
+    b.cap = c.cap ? capLabel(c.cap) : "";
+    b.texto = b.cap ? `${b.count} × ${b.cap}` : `${b.count} botellas`;
+  }
+
   /* ---- recompute caja ---- */
   function refreshBox() {
     // mantener seg activos
@@ -240,7 +248,7 @@
     $("#disp-label").textContent = `${state.box.nl} × ${state.box.na}`;
 
     const b = E.computeBox(Object.assign({}, state.box));
-    b.glass = state.box.glass;
+    completarCaja(b);
     lastBox = b;
     drawBoxResults(b);
     boxViz.update(b, { e: state.box.e });
@@ -598,7 +606,9 @@
         palletViz.update(res, {
           Lext: p.Lext, Aext: p.Aext, Hext: p.Hext,
           pattern: p.pattern, viewMode: p.viewMode,
-          manualCells: p.manualCells, alternate: p.alternate, autoIdx: p.autoIdx, manualXf: p.manualXf,
+          manualCells: p.manualCells, manualCellsB: p.manualCellsB, alternate: p.alternate,
+          autoIdx: p.autoIdx, manualXf: p.manualXf,
+          info: { texto: lastBox ? lastBox.texto : "", peso: boxWeight },
           container: contRes, reframe: !skipReframe,
         });
       }
@@ -714,7 +724,7 @@
   /* =========================================================
      TABS + 3D init
      ========================================================= */
-  let activeTab = "pallet", boxStage, palletStage, boxViz, palletViz, editor, palletInit = false;
+  let activeTab = "pallet", boxStage, palletStage, boxViz, palletViz, editor;
 
   function switchTab(tab) {
     activeTab = tab;
@@ -734,12 +744,104 @@
     }
   }
 
-  function init() {
-    boxStage = window.SceneKit.createStage($("#box-canvas"), {});
-    palletStage = window.SceneKit.createStage($("#pallet-canvas"), {});
-    boxViz = window.BoxViz.create(boxStage);
-    palletViz = window.PalletViz.create(palletStage);
+  /* ---------- 3D: motor WebGL (three.js) con respaldo sin WebGL ----------
+     1) Se prueba si el navegador puede con WebGL. Si no puede, queda el 3D simple (canvas 2D) y un aviso
+        con el motivo que da el navegador y cómo activarlo.
+     2) Si puede, se baja three.js (dos servidores). Mientras tanto la app ya funciona.
+     3) Si el navegador corta el 3D en uso, se pasa al simple y se ofrece reintentar. */
+  const FUENTES_3D = ["https://cdn.jsdelivr.net/npm/three@0.147.0/", "https://unpkg.com/three@0.147.0/"];
+  function cargarScript(url) {
+    return new Promise((ok, mal) => {
+      const s = document.createElement("script");
+      const fin = (f, v) => { clearTimeout(reloj); s.onload = s.onerror = null; f(v); };
+      const reloj = setTimeout(() => { fin(mal, new Error("sin respuesta: " + url)); s.remove(); }, 10000);
+      s.onload = () => fin(ok);
+      s.onerror = () => fin(mal, new Error("no cargó: " + url));
+      s.src = url;
+      document.head.appendChild(s);
+    });
+  }
+  async function cargarTresD() {
+    const gl = window.SceneKit.probarWebGL();
+    if (!gl.ok) { usarSimple(); avisoSinWebGL(gl.motivo); return; }
+    aviso3D("Cargando la vista 3D…");
+    const espera = setTimeout(usarSimple, 1200);   // si tarda, se ve el 3D simple mientras baja
+    for (const base of FUENTES_3D) {
+      try {
+        if (!window.THREE) await cargarScript(base + "build/three.min.js");
+        if (!window.THREE.OrbitControls) await cargarScript(base + "examples/js/controls/OrbitControls.js");
+        break;
+      } catch (err) { console.warn("3D:", err.message); }
+    }
+    clearTimeout(espera);
+    if (!window.THREE || !window.THREE.OrbitControls) {
+      usarSimple();
+      aviso3D("No se pudo bajar la vista realista. Se muestra la simple.", true);
+      return;
+    }
+    try { conectar3D(gl.lento); aviso3D(""); }
+    catch (err) {
+      console.error(err);
+      window.SceneKit.soltarMotor();
+      usarSimple();
+      avisoSinWebGL(err.message);
+    }
+  }
+  function aviso3D(texto, reintentar, detalle) {
+    $$(".aviso-3d").forEach((el) => {
+      el.textContent = texto;
+      if (detalle) {
+        const d = document.createElement("details"), s = document.createElement("summary"), c = document.createElement("div");
+        s.textContent = "Cómo activarla"; c.innerHTML = detalle; d.append(s, c); el.appendChild(d);
+      }
+      if (!reintentar) return;
+      const b = document.createElement("button");
+      b.textContent = "Reintentar";
+      b.addEventListener("click", cargarTresD);
+      el.appendChild(b);
+    });
+  }
+  function avisoSinWebGL(motivo) {
+    aviso3D("Vista simple: este navegador no puede usar los gráficos 3D (WebGL).", true,
+      "<ol><li>Chrome o Edge: menú ⋮ → Configuración → Sistema.</li><li>Activar «Usar aceleración por hardware (o de gráficos) cuando esté disponible».</li>" +
+      "<li>Tocar «Reiniciar» y volver a abrir la app.</li></ol>" +
+      "Si ya está activada, cerrar todas las ventanas del navegador y abrirlo de nuevo; si sigue igual, pedir a Sistemas que actualice el controlador de video." +
+      (motivo ? `<small>Dice el navegador: ${escapeHtml(motivo)}</small>` : ""));
+  }
+  const nada = () => {};
+  let simple = null, es3D = false;
+  function sin3D() {   // todavía no hay ninguna escena
+    boxStage = palletStage = { start: nada, stop: nada, resize: nada };
+    boxViz = palletViz = { update: nada, reframe: nada };
+  }
+  function usarEscenas(bs, ps, bv, pv) {
+    boxStage.stop(); palletStage.stop();
+    boxStage = bs; palletStage = ps; boxViz = bv; palletViz = pv;
+    boxViz.update(lastBox, { e: state.box.e, snap: true });
+    switchTab(activeTab);
+  }
+  function usarSimple() {
+    if (simple && boxStage === simple.b.stage) return;
+    const S = window.SceneKit.crearSimple;
+    simple = simple || { b: S($("#box-canvas"), "box"), p: S($("#pallet-canvas"), "pallet") };
+    es3D = false;
+    usarEscenas(simple.b.stage, simple.p.stage, simple.b.viz, simple.p.viz);
+  }
+  function conectar3D(lento) {
+    const bs = window.SceneKit.createStage($("#box-canvas"), { lento });
+    const ps = window.SceneKit.createStage($("#pallet-canvas"), { lento });
+    const bv = window.BoxViz.create(bs), pv = window.PalletViz.create(ps);
+    ps.alPerder(() => {   // el navegador cortó el 3D (falta de memoria de video, por ejemplo)
+      if (!es3D) return;
+      bs.stop(); ps.stop(); window.SceneKit.soltarMotor(); usarSimple();
+      aviso3D("El navegador interrumpió la vista realista. Se muestra la simple.", true);
+    });
+    es3D = true;
+    usarEscenas(bs, ps, bv, pv);
+  }
 
+  function init() {
+    sin3D();
     buildBoxControls();
     buildPalletControls();
 
@@ -747,12 +849,12 @@
 
     // primer render caja
     const b0 = E.computeBox(Object.assign({}, state.box));
-    b0.glass = state.box.glass;
+    completarCaja(b0);
     lastBox = b0;
-    boxViz.update(b0, { e: state.box.e, snap: true });
     paintRange("#r-hp"); paintRange("#r-est");
     refreshBox();
-    if (activeTab === "pallet") { switchTab("pallet"); } else { boxStage.start(); }
+    switchTab(activeTab);
+    cargarTresD();
   }
 
   function r0(n) { return Math.round(n); }

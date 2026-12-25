@@ -112,7 +112,30 @@ Reglas para el HTML:
     Buscador, "Por día de la semana" y "Detalle por fecha" (`busVolumenHTML`: días trabajados, cajas, C9L,
     botellas, horas de producción y de paro). Las horas extra se traen sólo con el botón "+ Horas extra"
     (`?tabla=he` por `pedirJson`, a demanda; son de toda la planta).
-16. **Pestaña DPP (24-dic, sólo v15, API 2026-12-24a o posterior).** Diferencia de Proceso Productivo: mermas
+16. **3D realista y liviano (22-dic, Cajas y Pallets, Planta 3D y la pestaña Planta 3D de Mantenimiento, sin pedidos
+    nuevos).** El motor de Planta 3D está copiado en `Dashboard_planta3d.html` y `Dashboard_mantenimiento.html`
+    (three 0.160): **un cambio en uno va también en el otro**.
+    - Una sola malla por equipo: el color sale de `P3.uni` según el atributo `rol` de cada vértice (`p3MatPieza`), no de
+      un material por pieza. De ~1.340 llamadas de dibujo a ~360. No volver a un material por pieza.
+    - Quieto no dibuja nada: sólo se dibuja con `P3.dirty` (`p3SeMovio` compara la cámara; el aviso "change" de
+      OrbitControls con cámara ortográfica salta en cada cuadro y no sirve). Las sombras se rehacen sólo si algo se movió.
+    - `S.cam` (ortográfica) es la de los controles; se dibuja, se toca y se ubican las etiquetas con `S.ojo` (`p3Ojo`).
+    - Sin WebGL (aceleración por hardware apagada, controlador, política del equipo) pasa al plano 2D con el motivo, cómo
+      activarlo y "Reintentar 3D". En Cajas y Pallets se ve un 3D simple en canvas (`scene-kit.js`) y todo sigue andando.
+    - Cajas y Pallets usa three r147 (jsdelivr, respaldo unpkg) y un solo contexto WebGL para las dos vistas. No sumar JS
+      sin agregarlo a `CAJAS_ARCHIVOS` del 09.
+    - La botella de Cajas y Pallets es Colón Selecto (Malbec en vidrio verde, Chardonnay en vidrio blanco): silueta (`HOMBRO`) y
+      etiqueta en trazos vectoriales (`CS`, `lienzoEtiqueta` en `scene-kit.js`) redibujados de la foto del producto. No se sube la
+      foto (el repo es público). La usan los dos motores: un cambio en la etiqueta se ve en el realista y en el simple.
+    - **Distribución según el plano (25-dic).** Los datos del plano están arriba del motor, iguales en los dos HTML: `P3_UBIC`
+      (dónde va cada equipo si en el maestro está sin ubicar o con la posición vieja; **lo que guarde un editor en otro lugar
+      manda**), `P3_CINTAS` (botellas), `P3_CINTA_CAJAS` (cajas: armadora → U → encajonadora → cerradora; en L1 y L2 la U cruza
+      por debajo de la cinta de botellas) y `P3_NUEVOS` (equipos del plano que no están en el maestro).
+    - La insertadora de separadores de L3 está en `P3_NUEVOS`: no se mueve ni lleva lubricación hasta darla de alta en
+      Mantenimiento → Equipos (L3, "INSERTADORA DE SEPARADORES"); ahí pasa a usarse la del maestro y la del plano desaparece.
+    - Medidas en `P3_MODELOS`: las tres cerradoras comparten `P3_CERRADORA`; el Sonic es un gabinete de 1 × 1 × 1,5 m al
+      costado de la cinta, con dos sopladores sobre la botella y sin cabina.
+17. **Pestaña DPP (24-dic, sólo v15, API 2026-12-24a o posterior).** Diferencia de Proceso Productivo: mermas
     reales vs presupuesto, con el formato del tablero "Control de Gestión & Pérdidas" del área. Pide
     `?tabla=dpp` por `pedirJson` al abrir la pestaña (~16 KB; nunca en la carga inicial) y `&fresco=1` con el
     botón "Sincronizar". No espera a OPINONA ni usa los filtros laterales. Vista 1: insumos secos por tipo y
