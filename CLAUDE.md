@@ -147,3 +147,7 @@ Reglas para el HTML:
     **etiquetas van aparte**, con su presupuesto, en las dos vistas. Se calcula en la página (`dppPreparar`, `DPP_SECOS`)
     con merma ÷ consumo teórico de `BD DPP`; un mes sin consumos por material usa el total de `Mermas` y la nota al pie
     dice cuáles. Sin cambio de API ni pedidos nuevos.
+    25-dic: **animación por material** en las tarjetas (`DppAnim`, dentro de v15: el tablero de Google no sirve archivos
+    sueltos). Dibujadas en canvas por código, sin librerías, imágenes ni pedidos. Cada escena es una función del avance
+    `t` (0 a 1) en 200 × 200; un solo reloj, corren sólo las que están en pantalla y se frenan en otra pestaña; con "reducir
+    movimiento" quedan quietas. Sumar una: agregarla a `E` y ponerla con `dppAni('CLAVE')`.

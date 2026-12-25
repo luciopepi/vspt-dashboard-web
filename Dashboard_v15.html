@@ -414,6 +414,9 @@
   #tab-dpp .chart-card { margin-bottom:0; border-top-color:var(--vspt-yellow); }
   .dpp-cab { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; padding-bottom:8px; border-bottom:1px solid var(--border); }
   .dpp-cab b { font-size:14px; font-weight:800; color:var(--text); }
+  .dpp-ani { display:block; flex:none; width:92px; height:92px; border-radius:14px; background:radial-gradient(circle at 50% 38%,#fff,#efe3ec); }
+  body:not(.light) .dpp-ani { background:radial-gradient(circle at 50% 38%,#6b4663,#35202f); }
+  .dpp-cab.con-ani { justify-content:flex-start; gap:14px; } .dpp-cab.con-ani > b { flex:1; font-size:17px; line-height:1.25; } .dpp-cab.con-ani .dpp-sub { display:block; margin:2px 0 0; }
   .dpp-sub { font-size:10px; font-weight:600; color:var(--muted); margin-left:4px; }
   .dpp-cab span.der { display:inline-flex; align-items:center; gap:6px; }
   .dpp-tag { font-size:10px; font-weight:700; color:var(--text); background:var(--card2); border:1px solid var(--border); padding:3px 8px; border-radius:6px; white-space:nowrap; }
@@ -435,6 +438,7 @@
   .dpp-tip { padding:8px 11px; font-size:11px; line-height:1.55; max-width:270px; white-space:normal; color:var(--text); background:var(--card); }
   .dpp-tip b { font-weight:800; }
   @media (max-width:900px) { .dpp-g2 { grid-template-columns:1fr; } .dpp-nav button { font-size:10px; padding:11px 8px; }
+    .dpp-ani { width:72px; height:72px; } .dpp-cab.con-ani { gap:10px; } .dpp-cab.con-ani > b { font-size:15px; } .dpp-cab.con-ani span.der { flex-direction:column; align-items:flex-end; }
     .dpp-cab { position:relative; } .dpp-nota { position:static; } .dpp-nota .txt { left:0; right:0; width:auto; } }
 
   #detail-modal { display:none; position:fixed; inset:0; z-index:100; background:rgba(0,0,0,0.8); backdrop-filter:blur(6px); align-items:center; justify-content:center; }
@@ -4594,6 +4598,7 @@ function drawChart(id, opts) {
    - Vista 2, Evolución mensual: insumo seco, etiquetas, semielaborado y vino: real, año
      anterior (si está en la planilla) y presupuesto. El vino ya viene neteado (tipo de vino + vino base).
      YTD = promedio simple de los meses cargados del año, los mismos meses en las tres series.
+   Cada tarjeta lleva la animación de su material (DppAnim, 25/12/2026).
    Los valores llegan en fracción (0.0379 = 3,79 %); null = sin dato, nunca 0.
    ═══════════════════════════════════════════════════════════════════════════ */
 const DPP_MES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
@@ -4606,6 +4611,239 @@ const dppPct = (v, signo) => v == null ? '—' : (signo && v > 0 ? '+' : '') + (
 const dppNum = v => v == null ? '—' : Math.round(v).toLocaleString('es-AR');
 const dppEsc = t => String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const dppNotaUtil = t => { t = String(t || '').trim(); return t && t.toLowerCase() !== 'alineado' ? t : ''; };
+/* Animaciones de la pestaña DPP: dibujadas en canvas (200 × 200 lógicos), sin librerías ni imágenes.
+   Cada escena es una función del avance t (0 a 1): se ve igual en cualquier tamaño y se puede congelar.
+   Un solo reloj para todas; sólo corren las que están en pantalla. Con "reducir movimiento" quedan quietas.
+   Uso: dppAni('CAPSULA') en el HTML de la tarjeta y DppAnim.iniciar(contenedor) después de insertarlo. */
+const DppAnim = (() => {
+  const TAU = Math.PI * 2, lim = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), tr = (t, a, b) => lim((t - a) / (b - a));
+  const suave = x => x * x * (3 - 2 * x), sale = x => 1 - (1 - x) ** 3, entra = x => x * x, mez = (a, b, p) => a + (b - a) * p;
+  const pasa = x => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
+  const rebote = x => x < .55 ? (x / .55) ** 2 : x < .8 ? 1 - .1 * (1 - ((x - .675) / .125) ** 2) : 1 - .025 * (1 - ((x - .9) / .1) ** 2);
+  const cruza = t => 190 * suave(tr(t, .92, 1)) - 190 * (1 - suave(tr(t, 0, .1)));   // entra por la izquierda y sale por la derecha
+
+  // ── Piezas ──
+  function lados(c, x, w, cols) { const g = c.createLinearGradient(x - w, 0, x + w, 0); cols.forEach((k, i) => g.addColorStop(i / (cols.length - 1), k)); return g; }
+  function elipse(c, x, y, rx, ry, f) { c.beginPath(); c.ellipse(x, y, Math.max(0, rx), Math.max(0, ry), 0, 0, TAU); c.fillStyle = f; c.fill(); }
+  function redondo(c, x, y, w, h, r) { c.beginPath(); c.roundRect(x, y, w, h, r); }
+  const sombra = (c, x, y, rx, a = .22) => elipse(c, x, y, rx, rx * .16, `rgba(40,10,35,${a})`);
+  function brillo(c, trazo, x0, x1, p, y0 = 0, y1 = 200) {   // destello que cruza en diagonal
+    if (p <= 0 || p >= 1) return; const x = mez(x0 - 40, x1 + 40, p);
+    c.save(); trazo(); c.clip(); const g = c.createLinearGradient(x - 16, 0, x + 16, 10);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.7)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(x0 - 60, y0, x1 - x0 + 120, y1 - y0); c.restore();
+  }
+  function chispa(c, x, y, r, p, col = '#F8C040') {
+    if (p <= 0 || p >= 1) return; const k = r * Math.sin(p * Math.PI);
+    c.save(); c.translate(x, y); c.rotate(p * .8); c.beginPath();
+    for (let i = 0; i < 8; i++) { const a = i * TAU / 8, q = i % 2 ? k * .24 : k; c.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
+    c.closePath(); c.fillStyle = col; c.fill(); c.restore();
+  }
+  function cinta(c, corr) {
+    redondo(c, -10, 172, 220, 12, 3); c.fillStyle = '#66506A'; c.fill();
+    c.fillStyle = '#2B1C2A'; c.fillRect(-10, 181, 220, 5);
+    c.fillStyle = 'rgba(248,192,64,.75)'; for (let i = -1; i < 9; i++) c.fillRect(((i * 26 + corr) % 234 + 234) % 234 - 20, 176, 11, 2.4);
+  }
+  const ANCHO = .145;
+  function silueta(c, x, y, h) {
+    const R = ANCHO * h, r = .05 * h, k = .028 * h;
+    c.beginPath(); c.moveTo(x - R + k, y); c.quadraticCurveTo(x - R, y, x - R, y - k); c.lineTo(x - R, y - .59 * h);
+    c.bezierCurveTo(x - R, y - .69 * h, x - r, y - .67 * h, x - r, y - .77 * h); c.lineTo(x - r, y - .945 * h);
+    c.lineTo(x - r * 1.24, y - .945 * h); c.lineTo(x - r * 1.24, y - .982 * h); c.lineTo(x - r, y - .986 * h); c.lineTo(x - r, y - h);
+    c.lineTo(x + r, y - h); c.lineTo(x + r, y - .986 * h); c.lineTo(x + r * 1.24, y - .982 * h); c.lineTo(x + r * 1.24, y - .945 * h); c.lineTo(x + r, y - .945 * h);
+    c.lineTo(x + r, y - .77 * h); c.bezierCurveTo(x + r, y - .67 * h, x + R, y - .69 * h, x + R, y - .59 * h);
+    c.lineTo(x + R, y - k); c.quadraticCurveTo(x + R, y, x + R - k, y); c.closePath();
+  }
+  function botella(c, x, y, h, o = {}) {
+    const R = ANCHO * h, r = .05 * h;
+    silueta(c, x, y, h);
+    if (o.vacia) {
+      c.fillStyle = lados(c, x, R, ['rgba(38,112,66,.96)', 'rgba(120,200,138,.78)', 'rgba(188,234,196,.66)', 'rgba(106,190,126,.78)', 'rgba(30,94,54,.96)']); c.fill();
+      c.lineWidth = Math.max(1, h * .012); c.strokeStyle = '#1F5C38'; c.stroke();
+      c.save(); silueta(c, x, y, h); c.clip();   // fondo hundido del vidrio
+      c.beginPath(); c.moveTo(x - R * .72, y); c.quadraticCurveTo(x, y - h * .13, x + R * .72, y); c.fillStyle = 'rgba(24,82,48,.45)'; c.fill();
+      c.beginPath(); c.moveTo(x - R * .72, y); c.quadraticCurveTo(x, y - h * .13, x + R * .72, y); c.strokeStyle = 'rgba(225,248,228,.7)'; c.lineWidth = h * .009; c.stroke(); c.restore();
+      elipse(c, x, y - h, r, r * .3, 'rgba(210,240,214,.8)');
+    } else {
+      c.fillStyle = lados(c, x, R, ['#0D2C1B', '#4C9C68', '#2C7347', '#1B5133', '#0A2114']); c.fill();
+      c.save(); silueta(c, x, y, h); c.clip();
+      const v = c.createLinearGradient(0, y - .8 * h, 0, y); v.addColorStop(0, 'rgba(70,8,34,0)'); v.addColorStop(.04, 'rgba(84,8,40,.5)'); v.addColorStop(1, 'rgba(62,6,30,.6)');
+      c.fillStyle = v; c.fillRect(x - R, y - .8 * h, R * 2, h * .8);
+      if (o.corcho) { c.fillStyle = lados(c, x, r, ['#9A6B3C', '#E2B77F', '#B98450']); c.fillRect(x - r * .84, y - h * .995, r * 1.68, h * .13); }
+      c.restore();
+      if (o.corcho) elipse(c, x, y - h, r * .92, r * .3, '#E9C692');
+    }
+    if (!o.vacia) {   // hombro iluminado y reflejo de rubí: que se lea el vidrio y no una mancha negra
+      c.save(); silueta(c, x, y, h); c.clip(); const l = c.createRadialGradient(x - R * .25, y - h * .6, 0, x - R * .25, y - h * .6, R * 1.5); l.addColorStop(0, 'rgba(150,225,170,.38)'); l.addColorStop(1, 'rgba(150,225,170,0)'); c.fillStyle = l; c.fillRect(x - R, y - h, R * 2, h);
+      const m = c.createRadialGradient(x + R * .35, y - h * .16, 0, x + R * .35, y - h * .16, R * 1.25); m.addColorStop(0, 'rgba(216,40,90,.42)'); m.addColorStop(1, 'rgba(216,40,90,0)'); c.fillStyle = m; c.fillRect(x - R, y - h, R * 2, h); c.restore(); }
+    c.lineCap = 'round'; c.strokeStyle = o.vacia ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.6)'; c.lineWidth = R * .16;
+    c.beginPath(); c.moveTo(x - R * .62, y - h * .08); c.lineTo(x - R * .62, y - h * .55); c.stroke();
+    c.lineWidth = R * .09; c.beginPath(); c.moveTo(x - r * .5, y - h * .76); c.lineTo(x - r * .5, y - h * .92); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = R * .07; c.beginPath(); c.moveTo(x + R * .7, y - h * .12); c.lineTo(x + R * .7, y - h * .5); c.stroke();
+  }
+  // Cuello en primer plano (cápsula y tapa)
+  const cuelloTrazo = (c, x) => () => { c.beginPath(); c.moveTo(x - 23, 80); c.lineTo(x - 23, 140); c.bezierCurveTo(x - 23, 172, x - 62, 172, x - 64, 212); c.lineTo(x + 64, 212);
+    c.bezierCurveTo(x + 62, 172, x + 23, 172, x + 23, 140); c.lineTo(x + 23, 80); c.closePath(); };
+  function cuello(c, x, rosca) {
+    const f = cuelloTrazo(c, x); f(); c.fillStyle = lados(c, x, 40, ['#0B2014', '#1F5535', '#4A9A66', '#256039', '#0C2416']); c.fill();
+    c.save(); f(); c.clip(); c.fillStyle = 'rgba(92,8,44,.62)'; c.fillRect(x - 70, 132, 140, 90); { const g = c.createRadialGradient(x + 14, 188, 2, x + 14, 188, 56); g.addColorStop(0, 'rgba(226,48,100,.5)'); g.addColorStop(1, 'rgba(226,48,100,0)'); c.fillStyle = g; c.fillRect(x - 70, 132, 140, 90); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 18, 156); c.bezierCurveTo(x - 24, 172, x - 44, 176, x - 51, 194); c.stroke(); } elipse(c, x, 132, 22, 4.5, 'rgba(150,32,72,.8)');
+    if (!rosca) { c.fillStyle = lados(c, x, 20, ['rgba(140,95,52,.75)', 'rgba(232,192,136,.85)', 'rgba(150,102,58,.75)']); c.fillRect(x - 19, 80, 38, 40); }
+    c.restore();
+    if (rosca) { c.lineCap = 'round'; [0, 1, 2].forEach(i => { const y = 88 + i * 10; c.strokeStyle = '#143822'; c.lineWidth = 5.4; c.beginPath(); c.moveTo(x - 24, y); c.quadraticCurveTo(x, y + 9, x + 24, y + 3); c.stroke();
+        c.strokeStyle = '#7CC394'; c.lineWidth = 2.2; c.beginPath(); c.moveTo(x - 23, y - 1); c.quadraticCurveTo(x, y + 8, x + 23, y + 2); c.stroke(); });
+      elipse(c, x, 80, 23, 6, '#8CCB9F'); elipse(c, x, 80, 17, 4, '#123420'); redondo(c, x - 27, 122, 54, 7, 3); c.fillStyle = lados(c, x, 27, ['#12331F', '#5FAE7A', '#163E27']); c.fill();
+    } else { redondo(c, x - 27, 86, 54, 13, 4); c.fillStyle = lados(c, x, 27, ['#0F2B1A', '#5FAE7A', '#2C6B43', '#0F2B1A']); c.fill(); elipse(c, x, 80, 23, 6, '#8CCB9F'); elipse(c, x, 80, 18.5, 4.6, '#E9C692'); }
+    c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 4; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 13, 134); c.lineTo(x - 13, 148); c.stroke();
+  }
+  function capsula(c, x, y, k = 1, calor = 1) {   // calor: hasta qué altura ya está ajustada (0 a 1)
+    const H = 82 * k, an = u => (mez(27, 30, u) + (u > calor ? 4.5 * suave(lim((u - calor) / .16)) : 0)) * k;
+    const f = () => { c.beginPath(); c.moveTo(x - an(0), y); for (let i = 0; i <= 24; i++) c.lineTo(x - an(i / 24), y + H * i / 24);
+      c.quadraticCurveTo(x, y + H + 9 * k, x + an(1), y + H); for (let i = 24; i >= 0; i--) c.lineTo(x + an(i / 24), y + H * i / 24); c.closePath(); };
+    f(); c.fillStyle = lados(c, x, 33 * k, ['#3A0C2A', '#8E2C6B', '#D58BBB', '#8E2C6B', '#4E1742', '#2C0820']); c.fill();
+    c.save(); f(); c.clip();
+    if (calor < 1) { c.strokeStyle = 'rgba(40,4,28,.4)'; c.lineWidth = 1.3 * k; [-20, -9, 4, 15, 24].forEach((d, i) => { c.beginPath(); c.moveTo(x + d * k, y + H * Math.max(calor + .1, .2 + i % 2 * .1)); c.lineTo(x + (d + (i % 2 ? 2 : -2)) * k, y + H); c.stroke(); }); }
+    const banda = (v, g) => { c.beginPath(); c.moveTo(x - 40 * k, y + H * v); c.quadraticCurveTo(x, y + H * v + 9 * k, x + 40 * k, y + H * v); c.strokeStyle = lados(c, x, 32 * k, ['#8F6410', '#FFE08A', '#F8C040', '#8F6410']); c.lineWidth = g * k; c.stroke(); };
+    banda(.86, 4.5); banda(.78, 1.6); banda(.1, 1.6); c.restore();
+    c.save(); c.translate(x, y + H * .46); c.scale(k, k); c.fillStyle = '#F8C040'; [[0, 9], [-4.6, 2], [4.6, 2], [-8.6, -5], [0, -5], [8.6, -5]].forEach(([a, b]) => { c.beginPath(); c.arc(a, b, 4.1, 0, TAU); c.fill(); });
+    c.strokeStyle = '#F8C040'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(0, -8); c.quadraticCurveTo(1, -14, 6, -15); c.stroke(); c.restore();
+    elipse(c, x, y, 27 * k, 7 * k, '#A8427F'); elipse(c, x, y - .6 * k, 21 * k, 5 * k, '#C468A0');
+    return f;
+  }
+  function tapa(c, x, y, giro, k = 1) {
+    const w = 29 * k, H = 50 * k, f = () => { c.beginPath(); c.moveTo(x - w, y); c.lineTo(x - w, y + H); c.quadraticCurveTo(x, y + H + 9 * k, x + w, y + H); c.lineTo(x + w, y); c.closePath(); };
+    f(); c.fillStyle = lados(c, x, w, ['#6E0A1E', '#D81840', '#FF8FA3', '#E0294F', '#A01030', '#560716']); c.fill();
+    c.save(); f(); c.clip();
+    for (let i = 0; i < 34; i++) { const a = giro + i * TAU / 34, z = Math.cos(a); if (z <= .05) continue; const X = x + w * Math.sin(a), b = 9 * k * z;   // estrías que giran
+      c.strokeStyle = `rgba(70,4,18,${.65 * z})`; c.lineWidth = 1.7 * k * z; c.beginPath(); c.moveTo(X, y + 3 * k + b * .6); c.lineTo(X, y + 15 * k + b * .6); c.stroke(); }
+    for (let i = 0; i < 4; i++) { const a = giro + i * TAU / 4, z = Math.cos(a); if (z <= .1) continue; const X = x + w * Math.sin(a), Y = y + 27 * k + 7 * k * z;
+      c.fillStyle = `rgba(255,226,150,${z})`; c.beginPath(); c.moveTo(X, Y - 6 * k); c.lineTo(X + 5 * k * z, Y); c.lineTo(X, Y + 6 * k); c.lineTo(X - 5 * k * z, Y); c.closePath(); c.fill(); }
+    c.setLineDash([4 * k, 2.4 * k]); c.lineDashOffset = -giro * w; c.strokeStyle = 'rgba(70,4,18,.75)'; c.lineWidth = 1.5 * k; c.beginPath(); c.moveTo(x - w, y + H * .8); c.quadraticCurveTo(x, y + H * .8 + 9 * k, x + w, y + H * .8); c.stroke(); c.restore();
+    elipse(c, x, y, w, 7.4 * k, '#E8486A'); elipse(c, x, y - .5 * k, w * .8, 5.4 * k, '#F47C95');
+    return f;
+  }
+  // Etiqueta: textura plana que se proyecta sobre el cilindro
+  let tex = null;
+  function textura() {
+    if (tex) return tex; tex = document.createElement('canvas'); tex.width = 330; tex.height = 280; const c = tex.getContext('2d');
+    c.fillStyle = '#FBF5E6'; c.fillRect(0, 0, 330, 280); c.strokeStyle = '#C9962B'; c.lineWidth = 7; c.strokeRect(12, 12, 306, 256);
+    c.fillStyle = '#F8C040'; c.beginPath(); c.arc(165, 88, 32, 0, TAU); c.fill();
+    c.fillStyle = '#701F52'; c.beginPath(); c.moveTo(56, 136); c.lineTo(112, 74); c.lineTo(140, 104); c.lineTo(178, 58); c.lineTo(274, 136); c.closePath(); c.fill();
+    c.fillStyle = '#FBF5E6'; c.beginPath(); c.moveTo(178, 58); c.lineTo(160, 80); c.lineTo(174, 88); c.lineTo(186, 78); c.lineTo(204, 80); c.closePath(); c.fill();
+    c.fillStyle = '#4E1742'; c.textAlign = 'center'; c.font = '800 50px Montserrat, sans-serif'; c.fillText('MALBEC', 165, 192, 270);
+    c.fillStyle = '#D81840'; c.fillRect(100, 208, 130, 5); c.fillStyle = '#6d5a70'; c.font = '700 24px Montserrat, sans-serif'; c.fillText('SAN JUAN', 165, 244);
+    return tex;
+  }
+  function envolver(c, x, y, R, h, al, W) {
+    const T = textura(), n = 44; for (let i = 0; i < n; i++) { const a = al - W + 2 * W * i / n, b = al - W + 2 * W * (i + 1) / n, m = (a + b) / 2, z = Math.cos(m); if (z <= 0 || Math.abs(m) > Math.PI / 2) continue;
+      const xa = x + R * Math.sin(Math.max(a, -Math.PI / 2)), xb = x + R * Math.sin(Math.min(b, Math.PI / 2)); c.drawImage(T, T.width * i / n, 0, T.width / n, T.height, xa, y, xb - xa + .5, h);
+      c.fillStyle = `rgba(45,10,35,${.55 * (1 - z)})`; c.fillRect(xa, y, xb - xa + .5, h); }
+  }
+  // Caja: proyección paralela de un cuerpo en 3D
+  function caja(c, cx, cy, s, giro, o) {
+    const A = 1.35, B = .9, H = 2.05, P = .42, cg = Math.cos(giro), sg = Math.sin(giro), cP = Math.cos(P), sP = Math.sin(P);
+    const pr = ([x, y, z]) => { const X = x * cg - z * sg, Z = x * sg + z * cg; return [cx + s * X, cy - s * y * cP + s * Z * sP]; };
+    const cara = (ps, f) => { c.beginPath(); ps.map(pr).forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fillStyle = f; c.fill(); c.strokeStyle = 'rgba(92,58,22,.55)'; c.lineWidth = .9; c.lineJoin = 'round'; c.stroke(); };
+    const sol = (eje, sig) => { const L = B, [n, e1, e2] = eje === 'z' ? [[0, 0, sig], [-A, H, B * sig], [A, H, B * sig]] : [[sig, 0, 0], [A * sig, H, -B], [A * sig, H, B]];   // solapa
+      const p = eje === 'z' ? o.cierre2 : o.cierre1, f = mez(2.05, -Math.PI / 2, p), d = [n[0] * Math.sin(f), Math.cos(f), n[2] * Math.sin(f)], mas = q => q.map((v, i) => v + L * d[i]);
+      cara([e1, e2, mas(e2), mas(e1)], f > .2 ? '#C89558' : eje === 'z' ? '#EBC48C' : '#DDB176'); };
+    const abierta = o.cierre1 <= 0;
+    cara([[-A, 0, -B], [A, 0, -B], [A, H, -B], [-A, H, -B]], '#8F6433'); cara([[-A, 0, -B], [-A, 0, B], [-A, H, B], [-A, H, -B]], '#A3743E');
+    if (abierta) { sol('z', -1); sol('x', -1); }
+    if (o.cierre2 < 1) { const bs = []; [-.42, .42].forEach((z, f) => [-.84, 0, .84].forEach((x, i) => bs.push({ x, z, n: f * 3 + i })));
+      bs.sort((a, b) => (a.x * sg + a.z * cg) - (b.x * sg + b.z * cg)).forEach(b => { const q = tr(o.carga, b.n * .13, b.n * .13 + .33); if (q <= 0) return; const [X, Y] = pr([b.x, mez(3.6, 0, entra(q)), b.z]); c.globalAlpha = lim(q * 5); botella(c, X, Y, 1.95 * s * cP * 1.02, { corcho: true }); c.globalAlpha = 1; }); }
+    cara([[A, 0, -B], [A, 0, B], [A, H, B], [A, H, -B]], '#BC8748'); cara([[-A, 0, B], [A, 0, B], [A, H, B], [-A, H, B]], '#DCAA6A');
+    if (abierta) { sol('x', 1); sol('z', 1); } else { sol('x', -1); sol('x', 1); sol('z', -1); sol('z', 1); }
+    if (o.cinta > 0) { const w = .15, X = mez(-A, A, lim(o.cinta * 1.35)), b = lim(o.cinta * 1.35 - 1) / .35 * .6;
+      cara([[-A, H, -w], [X, H, -w], [X, H, w], [-A, H, w]], '#F8C040'); if (b > 0) cara([[A, H, -w], [A, H - b, -w], [A, H - b, w], [A, H, w]], '#D99C1E'); }
+    if (o.sello > 0) {   // sello impreso sobre la cara del frente
+      const p0 = pr([0, H * .5, B]), px = pr([1, H * .5, B]), py = pr([0, H * .5 - 1, B]); c.save(); c.transform((px[0] - p0[0]) / 50, (px[1] - p0[1]) / 50, (py[0] - p0[0]) / 50, (py[1] - p0[1]) / 50, p0[0], p0[1]);
+      const k = mez(1.7, 1, sale(o.sello)); c.scale(k, k); c.globalAlpha = lim(o.sello * 1.6); c.strokeStyle = c.fillStyle = '#701F52'; c.lineWidth = 3; c.strokeRect(-46, -32, 92, 64);
+      c.beginPath(); c.moveTo(-34, -20); c.lineTo(-14, -20); c.quadraticCurveTo(-13, 2, -24, 3); c.quadraticCurveTo(-35, 2, -34, -20); c.fill(); c.fillRect(-25.5, 2, 3, 15); c.fillRect(-32, 16, 16, 3.4);
+      c.font = '800 25px Montserrat, sans-serif'; c.textAlign = 'center'; c.fillText('6 ×', 18, -3); c.font = '700 15px Montserrat, sans-serif'; c.fillText('750 ml', 17, 17); c.restore(); }
+  }
+
+  // ── Escenas ──
+  const E = {
+    CAPSULA: { dur: 5.6, quieto: .86, texto: 'Cápsula que baja sobre el cuello y se ajusta con calor', dibujar(c, t) {
+      const x = 100 + cruza(t); cuello(c, x, false);
+      const b = tr(t, .13, .32), calor = tr(t, .4, .66); if (b <= 0) return;
+      const y = mez(-110, 73, rebote(b)), f = capsula(c, x, y, 1, calor >= 1 ? 1.2 : calor > 0 ? calor : -.2);
+      if (calor > 0 && calor < 1) { const yy = y + 82 * calor; c.save(); c.globalAlpha = Math.sin(calor * Math.PI) ** .4; c.shadowColor = '#FF8A1E'; c.shadowBlur = 16;
+        c.strokeStyle = '#FFB347'; c.lineWidth = 6; c.beginPath(); c.ellipse(x, yy, 43, 11, 0, -.15, Math.PI + .15); c.stroke(); c.strokeStyle = '#FFF0C2'; c.lineWidth = 2; c.stroke(); c.restore(); }
+      brillo(c, f, x - 30, x + 30, tr(t, .7, .86)); chispa(c, x + 34, 78, 13, tr(t, .74, .88)); chispa(c, x - 36, 130, 9, tr(t, .79, .91)); } },
+
+    EMPAQUE: { dur: 7, quieto: .84, texto: 'Caja que se llena con seis botellas, se cierra y se encinta', dibujar(c, t) {
+      const d = cruza(t); cinta(c, d); const x = 98 + d, salto = 5 * Math.sin(Math.PI * tr(t, .77, .84)); sombra(c, x + 4, 172, 62, .3);
+      caja(c, x, 151 - salto, 37, .5 + .1 * Math.sin(TAU * t), { carga: tr(t, .1, .5), cierre1: suave(tr(t, .5, .59)), cierre2: suave(tr(t, .57, .67)), cinta: suave(tr(t, .67, .77)), sello: tr(t, .77, .83) });
+      chispa(c, x + 58, 74, 12, tr(t, .8, .91)); chispa(c, x - 54, 88, 9, tr(t, .83, .93)); } },
+
+    ENVASE: { dur: 5, quieto: .5, texto: 'Botella de vidrio vacía', dibujar(c, t) {
+      const d = 190 * suave(tr(t, .9, 1)), b = tr(t, .02, .3), y = mez(-20, 172, rebote(b)), x = 100 + d; cinta(c, d); sombra(c, x, 172, mez(10, 34, b));
+      c.save(); c.translate(x, y); c.rotate(.07 * Math.sin(tr(t, .24, .5) * TAU * 1.5) * (1 - tr(t, .24, .5))); botella(c, 0, 0, 158, { vacia: true });
+      [.4, .62].forEach(a => brillo(c, () => silueta(c, 0, 0, 158), -24, 24, tr(t, a, a + .16), -170, 10)); c.restore();
+      chispa(c, x + 30, 62, 14, tr(t, .42, .58)); chispa(c, x - 32, 104, 10, tr(t, .52, .66)); chispa(c, x + 32, 134, 11, tr(t, .66, .82)); } },
+
+    TAPAS: { dur: 5.2, quieto: .8, texto: 'Tapa que baja girando y se enrosca', dibujar(c, t) {
+      const x = 100 + cruza(t); cuello(c, x, true); const a = tr(t, .12, .26), g = tr(t, .26, .6); if (a <= 0) return;
+      const y = a < 1 ? mez(-70, 42, sale(a)) : mez(42, 73, suave(g)), f = tapa(c, x, y, suave(g) * TAU * 2.25 + a * 1.2);
+      const q = tr(t, .6, .74); if (q > 0 && q < 1) { c.strokeStyle = '#F8C040'; c.lineCap = 'round'; c.lineWidth = 4 * (1 - q); [-2.7, -2.2, -1.57, -.94, -.44].forEach(n => { const r0 = 42 + 16 * sale(q), r1 = r0 + 13 * (1 - q); c.beginPath(); c.moveTo(x + Math.cos(n) * r0, 84 + Math.sin(n) * r0 * .8); c.lineTo(x + Math.cos(n) * r1, 84 + Math.sin(n) * r1 * .8); c.stroke(); }); }
+      brillo(c, f, x - 30, x + 30, tr(t, .72, .87)); } },
+
+    ETIQUETA: { dur: 5.8, quieto: .66, texto: 'Etiqueta que sale del rollo y se pega en la botella', dibujar(c, t) {
+      const d = 190 * suave(tr(t, .9, 1)) - 190 * (1 - suave(tr(t, 0, .12))), h = 170, R = ANCHO * h, W = 1.25, x = 128 + d, p = suave(tr(t, .16, .56)), al = mez(-Math.PI / 2 - W, 0, p) + .5 * Math.sin(tr(t, .58, .9) * TAU) * (t > .58 ? 1 : 0), y = 88, H = 62, xt = 128 - R;
+      cinta(c, d); sombra(c, x, 172, 34); botella(c, x, 172, h, { corcho: true });
+      c.fillStyle = '#E9DFC6'; c.fillRect(34, y + 3, xt - 40, H - 6); c.fillStyle = 'rgba(78,23,66,.18)'; c.fillRect(34, y + H - 6, xt - 40, 3);   // papel de soporte
+      c.fillStyle = '#7a6a7d'; redondo(c, xt - 11, y - 9, 6, H + 18, 3); c.fill();
+      const an = 2 * W * R, T = textura(), cab = p < 1 ? xt + (al + W + Math.PI / 2) * R : 0;
+      c.save(); c.beginPath(); c.rect(36, y, xt - 36 + 1, H); c.clip(); if (p > 0 && p < 1) c.drawImage(T, cab - an, y, an, H); const sig = (p < 1 ? cab - an : xt - 6 - (1 - tr(t, .56, .7)) * 40) - 8; c.drawImage(T, Math.min(sig, xt - 8) - an, y, an, H); c.restore();
+      if (p > 0) envolver(c, x, y, R, H, al, W);
+      const rr = 25; c.fillStyle = lados(c, 34, rr, ['#A5947A', '#FBF5E6', '#E4D8BB', '#9C8A6D']); c.fillRect(34 - rr, y, rr * 2, H); elipse(c, 34, y + H, rr, 6.5, '#C9BA99');   // rollo
+      elipse(c, 34, y, rr, 6.5, '#FFFBEF'); c.strokeStyle = '#C9BA99'; c.lineWidth = 1; [.78, .56].forEach(k => { c.beginPath(); c.ellipse(34, y, rr * k, 6.5 * k, 0, 0, TAU); c.stroke(); }); elipse(c, 34, y, rr * .36, 2.6, '#701F52');
+      const gi = -p * 9; c.strokeStyle = '#701F52'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(34 + Math.cos(gi) * rr * .4, y + Math.sin(gi) * 2.8); c.lineTo(34 + Math.cos(gi) * rr * .95, y + Math.sin(gi) * 6.2); c.stroke();
+      brillo(c, () => silueta(c, x, 172, h), x - R, x + R, tr(t, .7, .86)); chispa(c, x + 34, 80, 12, tr(t, .6, .74)); } },
+
+    SEMIELABORADO: { dur: 4.6, quieto: .7, texto: 'Botella llena y tapada, todavía sin cápsula ni etiqueta', dibujar(c, t) {
+      const paso = 76, d = paso * suave(tr(t, 0, .28)); cinta(c, d * 26 * 9 / 234 * 1); [-2, -1, 0, 1].forEach(i => { const x = 100 + i * paso + d; sombra(c, x, 172, 26); botella(c, x, 172, 150, { corcho: true }); });
+      const a = tr(t, .34, .44) * (1 - tr(t, .9, .98)); if (a <= 0) return; const h = 150, R = ANCHO * h, r = .05 * h; c.save(); c.globalAlpha = a * (.72 + .28 * Math.sin(t * TAU * 4)); c.strokeStyle = '#F8C040'; c.lineWidth = 3; c.setLineDash([7, 5]); c.lineDashOffset = -t * 90; c.lineJoin = 'round';
+      redondo(c, 100 - R - 4, 172 - h * .47, R * 2 + 8, h * .33, 4); c.stroke(); redondo(c, 100 - r - 5, 172 - h * 1.03, r * 2 + 10, h * .27, 4); c.stroke(); c.restore(); } },
+
+    VINO: { dur: 6, quieto: .72, texto: 'Vino que se sirve en la copa', dibujar(c, t) {
+      const X = 92, Y0 = 66, AL = 66, hw = y => { const u = lim((y - Y0) / AL); return u > .4 ? 41 * Math.sqrt(Math.max(0, 1 - ((u - .4) / .6) ** 2)) : 41 - 7 * ((.4 - u) / .4) ** 2; };
+      const bol = y0 => { c.beginPath(); for (let i = 0; i <= 30; i++) { const y = mez(y0, Y0 + AL, i / 30); c.lineTo(X - hw(y), y); } for (let i = 30; i >= 0; i--) { const y = mez(y0, Y0 + AL, i / 30); c.lineTo(X + hw(y), y); } };
+      sombra(c, X, 180, 36); c.fillStyle = lados(c, X, 4, ['rgba(120,100,125,.8)', 'rgba(255,255,255,.95)', 'rgba(130,110,135,.8)']); c.fillRect(X - 2.8, 130, 5.6, 46); elipse(c, X, 178, 30, 6, 'rgba(160,140,165,.75)'); elipse(c, X, 176.6, 28, 4.8, 'rgba(255,255,255,.8)');
+      bol(Y0); c.fillStyle = lados(c, X, 42, ['rgba(150,130,155,.42)', 'rgba(255,255,255,.3)', 'rgba(255,255,255,.12)', 'rgba(150,130,155,.42)']); c.fill();
+      const lleno = suave(tr(t, .16, .54)) * (1 - suave(tr(t, .93, 1))), niv = mez(Y0 + AL, 97, lleno ** .6), ola = Math.sin(tr(t, .16, 1) * TAU * 5) * (t < .54 ? 1.4 : 7 * (1 - tr(t, .56, .92)));
+      if (lleno > .01) { const w = hw(niv); c.beginPath(); c.moveTo(X - w, niv + ola); for (let i = 0; i <= 24; i++) { const y = mez(niv, Y0 + AL, i / 24); c.lineTo(X - hw(y), Math.max(y, niv + (i ? 0 : ola))); } for (let i = 24; i >= 0; i--) { const y = mez(niv, Y0 + AL, i / 24); c.lineTo(X + hw(y), i ? y : niv - ola); } c.closePath();
+        const g = c.createRadialGradient(X - 12, niv + 10, 4, X, niv + 14, 48); g.addColorStop(0, '#D02A56'); g.addColorStop(.5, '#8A1238'); g.addColorStop(1, '#4A0820'); c.fillStyle = g; c.fill();
+        c.save(); c.translate(X, niv); c.rotate(-Math.atan2(ola, w)); elipse(c, 0, 0, w, w * .17, '#B3204A'); elipse(c, -w * .15, -w * .01, w * .6, w * .08, 'rgba(255,150,175,.45)'); c.restore(); }
+      const ent = suave(tr(t, .02, .15)) * (1 - suave(tr(t, .56, .68)));   // botella que sirve
+      if (ent > 0) { c.save(); c.translate(mez(230, 104, ent), mez(-50, 36, ent)); c.rotate(mez(-.6, -1.95, ent)); botella(c, 0, 150, 150, {}); c.restore(); }
+      const ch = tr(t, .15, .2), co = tr(t, .52, .57); if (ch > 0 && co < 1) { const y1 = 37, y2 = Math.max(niv - 1, y1); c.beginPath(); const a = mez(y1, y2, co), b = mez(y1, y2, ch); for (let i = 0; i <= 12; i++) c.lineTo(103 - 6 * sale(i / 12) + Math.sin(i + t * 70) * .6 - 2.6, mez(a, b, i / 12)); for (let i = 12; i >= 0; i--) c.lineTo(103 - 6 * sale(i / 12) + Math.sin(i + t * 70) * .6 + 2.6, mez(a, b, i / 12)); c.fillStyle = '#A3173F'; c.fill();
+        if (lleno > .1) [0, 1, 2].forEach(i => { const q = (t * 14 + i / 3) % 1; elipse(c, 97 + (i - 1) * 15 * q, niv - 13 * Math.sin(q * Math.PI), 1.9, 1.9, '#B3204A'); }); }
+      c.lineCap = 'round'; c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 4; c.beginPath(); for (let i = 0; i <= 10; i++) { const y = mez(Y0 + 8, Y0 + 40, i / 10); c.lineTo(X - hw(y) + 8, y); } c.stroke();
+      bol(Y0); c.strokeStyle = 'rgba(120,96,126,.75)'; c.lineWidth = 1.8; c.stroke(); c.beginPath(); c.ellipse(X, Y0, 34, 6, 0, 0, TAU); c.stroke();
+      brillo(c, () => bol(Y0), X - 40, X + 40, tr(t, .7, .86)); chispa(c, X + 40, 68, 13, tr(t, .74, .88)); } },
+
+    INSUMO_SECO: { dur: 6, quieto: .7, texto: 'Cápsula, tapa, botella y caja: los insumos secos', dibujar(c, t) {
+      const fin = suave(tr(t, .93, 1)), pop = (a, x, y, f) => { const p = tr(t, a, a + .12), k = pasa(p) * (1 - fin); if (p <= 0 || k <= 0) return; c.save(); c.translate(x, y + 3 * Math.sin(TAU * (t * 2 + a * 3))); c.scale(k, k); f(); c.restore(); };
+      sombra(c, 100, 178, 78, .2 * (1 - fin));
+      pop(.02, 128, 170, () => caja(c, 0, 0, 31, .5, { carga: 0, cierre1: 1, cierre2: 1, cinta: 1, sello: 1 })); pop(.14, 72, 176, () => botella(c, 0, 0, 150, { vacia: true }));
+      pop(.26, 32, 150, () => capsula(c, 0, -52, .74)); pop(.38, 112, 52, () => tapa(c, 0, -18, t * TAU * 1.5, .74));
+      chispa(c, 164, 62, 12, tr(t, .54, .68)); chispa(c, 30, 74, 10, tr(t, .62, .76)); } }
+  };
+
+  // ── Motor: un solo reloj para todas, sólo las que se ven y a 40 cuadros por segundo ──
+  const vivas = new Set(); let ultimo = 0, andando = false;
+  const fijo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function cuadro(cv, t) { const l = cv.clientWidth || 100, d = Math.min(3, devicePixelRatio || 1), n = Math.round(l * d); if (cv.width !== n) cv.width = cv.height = n; const c = cv.getContext('2d'); c.setTransform(n / 200, 0, 0, n / 200, 0, 0); c.clearRect(0, 0, 200, 200); E[cv.dataset.anim].dibujar(c, t); }
+  function reloj(ms) { if (!vivas.size) { andando = false; return; } requestAnimationFrame(reloj); if (ms - ultimo < 24) return; ultimo = ms;
+    vivas.forEach(cv => { if (!cv.isConnected) { vivas.delete(cv); return; } const e = E[cv.dataset.anim]; cuadro(cv, ((ms / 1000 - cv._t0) / e.dur) % 1); }); }
+  const ojo = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !fijo()) { if (e.target._t0 == null) e.target._t0 = performance.now() / 1000; vivas.add(e.target); if (!andando) { andando = true; requestAnimationFrame(reloj); } } else vivas.delete(e.target); }));
+  function iniciar(raiz) { raiz.querySelectorAll('canvas[data-anim]').forEach(cv => { if (cv._ok) return; cv._ok = true; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', E[cv.dataset.anim].texto); cuadro(cv, E[cv.dataset.anim].quieto); if (ojo) ojo.observe(cv); }); }
+  return { E, iniciar, cuadro };
+})();
+const DPP_ANI = { 'Insumo Seco':'INSUMO_SECO', Etiqueta:'ETIQUETA', Semielaborado:'SEMIELABORADO', 'Vino Envasado':'VINO' };
+const dppAni = k => DppAnim.E[k] ? `<canvas class="dpp-ani" data-anim="${k}"></canvas>` : '';
 const dppColores = () => isDark
   ? { real:'#D46BA8', ant:'#E08A2E', ppto:'#A9B24A', meta:'#F8C040', fuera:'#FF5C7C', ok:'#A9B24A', borde:'#222220' }
   : { real:'#701F52', ant:'#D97724', ppto:'#8A9A22', meta:'#E0A010', fuera:'#D81840', ok:'#8A9A22', borde:'#FFFFFF' };
@@ -4697,6 +4935,7 @@ function dppPintar() {
   if (!d) { cont.innerHTML = h + (dppE.cargando ? '<div class="kpi-loading-hint">Leyendo la planilla de DPP…</div>' : ''); return; }
   cont.innerHTML = h + (dppE.vista === 'ppto' ? dppHtmlPpto(d) : dppHtmlEvo(d));
   if (dppE.vista === 'ppto') DPP_TIPOS.forEach(t => dppGraficoPpto(t, d)); else DPP_CATS.forEach(([c], i) => dppGraficoEvo(c, i, d));
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => DppAnim.iniciar(cont));
 }
 
 const dppRangoMeses = ms => ms.length ? (ms.length > 1 ? DPP_MES[ms[0]].toLowerCase() + '–' + DPP_MES[ms[ms.length - 1]].toLowerCase() : DPP_MES[ms[0]].toLowerCase()) : 'sin meses';
@@ -4723,7 +4962,7 @@ function dppHtmlPpto(d) {
   let h = '<div class="dpp-g2">';
   DPP_TIPOS.forEach(t => {
     const x = d.tipos[t], notas = x.filas.filter(f => f && dppNotaUtil(f.obs)).map(f => ({ mes: f.mes, t: f.obs })).reverse();
-    h += `<div class="chart-card"><div class="dpp-cab"><b>${DPP_NOMBRE[t]}${t === 'ETIQUETA' ? ' <small class="dpp-sub">aparte del insumo seco</small>' : ''}</b><span class="der">${dppNotasHtml(notas)}<span class="dpp-tag">Presupuesto: ${dppPct(x.ppto)}</span></span></div>
+    h += `<div class="chart-card"><div class="dpp-cab con-ani">${dppAni(t)}<b>${DPP_NOMBRE[t]}${t === 'ETIQUETA' ? ' <small class="dpp-sub">aparte del insumo seco</small>' : ''}</b><span class="der">${dppNotasHtml(notas)}<span class="dpp-tag">Presupuesto: ${dppPct(x.ppto)}</span></span></div>
       <div id="dpp-p-${t}" style="height:215px;"></div>
       <div class="dpp-ley"><span><i style="--c:${col.real}"></i>Real</span><span><i class="g" style="--c:${col.meta}"></i>Presupuesto</span><span><i class="p" style="--c:${col.ok}"></i>Dentro</span><span><i class="p" style="--c:${col.fuera}"></i>Fuera</span></div></div>`;
   });
@@ -4747,7 +4986,7 @@ function dppHtmlPpto(d) {
 function dppHtmlEvo(d) {
   const col = dppColores(), A = d.anio;
   const tit = (t, sub) => `<b>${t}${sub ? ` <small class="dpp-sub">${sub}</small>` : ''}</b>`;
-  let h = '<div class="dpp-g2">' + DPP_CATS.map(([c, titulo, sub], i) => `<div class="chart-card"><div class="dpp-cab">${tit(titulo, sub)}${dppNotasHtml(d.cats[c].notas)}</div>
+  let h = '<div class="dpp-g2">' + DPP_CATS.map(([c, titulo, sub], i) => `<div class="chart-card"><div class="dpp-cab con-ani">${dppAni(DPP_ANI[c])}${tit(titulo, sub)}${dppNotasHtml(d.cats[c].notas)}</div>
       <div id="dpp-e-${i}" style="height:300px;"></div>
       <div class="dpp-ley"><span><i style="--c:${col.real}"></i>${A} real</span>${d.cats[c].hayAnterior ? `<span><i style="--c:${col.ant}"></i>${A - 1} real</span>` : ''}<span><i class="g" style="--c:${col.ppto}"></i>${A} presupuesto</span></div></div>`).join('') + '</div>';
   h += DPP_CATS.map(([c, titulo, sub]) => {
