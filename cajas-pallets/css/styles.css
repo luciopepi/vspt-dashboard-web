@@ -266,6 +266,16 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;
 .upd-btn.pend{background:var(--wine);border-color:var(--wine);color:#fff;box-shadow:0 0 0 3px rgba(216,24,64,.18)}
 .upd-btn.gira svg{animation:updGira .5s ease}
 @keyframes updGira{to{transform:rotate(360deg)}}
+.aviso-3d{position:absolute;left:16px;bottom:16px;max-width:300px;z-index:5;padding:11px 14px;border-radius:10px;
+  background:rgba(255,255,255,.9);box-shadow:var(--shadow-sm);font-size:12px;font-weight:600;line-height:1.45;color:var(--ink-2)}
+.aviso-3d:empty{display:none}
+.aviso-3d:not(:empty)+.stage-hint{display:none}
+.aviso-3d summary{margin-top:6px;cursor:pointer;color:var(--wine);font-weight:700}
+.aviso-3d details div{margin-top:6px;font-weight:500}
+.aviso-3d ol{margin:0 0 6px;padding-left:18px}
+.aviso-3d small{display:block;margin-top:6px;font-size:10.5px;color:var(--ink-3);overflow-wrap:anywhere}
+.aviso-3d button{display:block;margin-top:9px;padding:7px 14px;border-radius:8px;background:var(--purple);color:#fff;
+  font-size:12px;font-weight:700;cursor:pointer}
 .auto-box{margin-top:10px}
 .auto-nav{display:flex;align-items:center;gap:8px}
 .auto-nav span{flex:1;text-align:center;font-size:12px;font-weight:700;color:var(--ink-2)}
