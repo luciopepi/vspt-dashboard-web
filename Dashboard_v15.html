@@ -411,10 +411,10 @@
   .dpp-nav button:hover { background:rgba(255,255,255,.06); color:#fff; }
   .dpp-nav button.on { background:rgba(255,255,255,.1); color:#F8C040; border-bottom-color:#F8C040; }
   .dpp-g2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:14px; }
-  .dpp-g3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:14px; }
   #tab-dpp .chart-card { margin-bottom:0; border-top-color:var(--vspt-yellow); }
   .dpp-cab { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; padding-bottom:8px; border-bottom:1px solid var(--border); }
   .dpp-cab b { font-size:14px; font-weight:800; color:var(--text); }
+  .dpp-sub { font-size:10px; font-weight:600; color:var(--muted); margin-left:4px; }
   .dpp-cab span.der { display:inline-flex; align-items:center; gap:6px; }
   .dpp-tag { font-size:10px; font-weight:700; color:var(--text); background:var(--card2); border:1px solid var(--border); padding:3px 8px; border-radius:6px; white-space:nowrap; }
   .dpp-nota { position:relative; font-family:inherit; font-size:10px; font-weight:700; color:var(--text); background:var(--card2); border:1px solid var(--border); border-radius:12px; padding:3px 9px; cursor:pointer; white-space:nowrap; }
@@ -434,7 +434,6 @@
   .dpp-pie { font-size:11px; color:var(--muted); margin-top:10px; line-height:1.5; }
   .dpp-tip { padding:8px 11px; font-size:11px; line-height:1.55; max-width:270px; white-space:normal; color:var(--text); background:var(--card); }
   .dpp-tip b { font-weight:800; }
-  @media (max-width:1250px) { .dpp-g3 { grid-template-columns:1fr; } }
   @media (max-width:900px) { .dpp-g2 { grid-template-columns:1fr; } .dpp-nav button { font-size:10px; padding:11px 8px; }
     .dpp-cab { position:relative; } .dpp-nota { position:static; } .dpp-nota .txt { left:0; right:0; width:auto; } }
 
@@ -4587,17 +4586,21 @@ function drawChart(id, opts) {
    Pérdidas" del área. Los datos son de la planilla de DPP (la API los da con ?tabla=dpp,
    ~16 KB): se piden al abrir la pestaña, nunca en la carga inicial. Sólo lectura: se
    carga y se corrige en la planilla; "Sincronizar" la relee en el momento (&fresco=1).
-   - Vista 1, Presupuesto vs Real: insumos secos por tipo (hoja BD DPP) y resumen del
-     último mes cargado.
-   - Vista 2, Evolución mensual: insumo seco, semielaborado y vino (hoja Mermas): real,
-     año anterior y presupuesto. El vino ya viene neteado (tipo de vino + vino base).
+   - Insumo seco = cápsula + empaque + envase + tapas, el criterio de Control de Gestión
+     (25/12/2026): las etiquetas van aparte, con su propio presupuesto. Se calcula de BD DPP
+     (merma ÷ consumo teórico); un mes sin consumos por material usa el valor de la hoja Mermas.
+   - Vista 1, Presupuesto vs Real: insumos secos y etiqueta por tipo (hoja BD DPP) y resumen
+     del último mes cargado.
+   - Vista 2, Evolución mensual: insumo seco, etiquetas, semielaborado y vino: real, año
+     anterior (si está en la planilla) y presupuesto. El vino ya viene neteado (tipo de vino + vino base).
      YTD = promedio simple de los meses cargados del año, los mismos meses en las tres series.
    Los valores llegan en fracción (0.0379 = 3,79 %); null = sin dato, nunca 0.
    ═══════════════════════════════════════════════════════════════════════════ */
 const DPP_MES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
-const DPP_TIPOS = ['CAPSULA','EMPAQUE','ENVASE','ETIQUETA','TAPAS'];
+const DPP_SECOS = ['CAPSULA','EMPAQUE','ENVASE','TAPAS'];   // lo que suma Insumo Seco
+const DPP_TIPOS = [...DPP_SECOS, 'ETIQUETA'];
 const DPP_NOMBRE = { CAPSULA:'Cápsula', EMPAQUE:'Empaque', ENVASE:'Envase', ETIQUETA:'Etiqueta', TAPAS:'Tapas' };
-const DPP_CATS = [['Insumo Seco','DPP Insumo Seco Planta'], ['Semielaborado','DPP Semielaborado'], ['Vino Envasado','DPP Vino Envasado']];
+const DPP_CATS = [['Insumo Seco','DPP Insumo Seco Planta','sin etiquetas'], ['Etiqueta','DPP Etiquetas','aparte'], ['Semielaborado','DPP Semielaborado'], ['Vino Envasado','DPP Vino Envasado']];
 const dppE = { datos:null, cargando:false, error:'', vista:'ppto', dibujado:'' };
 const dppPct = (v, signo) => v == null ? '—' : (signo && v > 0 ? '+' : '') + (v * 100).toFixed(2).replace('.', ',') + (signo ? '' : '%');
 const dppNum = v => v == null ? '—' : Math.round(v).toLocaleString('es-AR');
@@ -4632,18 +4635,31 @@ function dppPreparar(d) {
   });
   DPP_CATS.forEach(([c]) => {
     const o = { real: serie(), anterior: serie(), ppto: serie(), notas: [] };
+    if (c === 'Etiqueta') {   // aparte del insumo seco: sale de BD DPP, como las tarjetas por tipo
+      o.real = tipos.ETIQUETA.real.slice(); o.ppto.fill(tipos.ETIQUETA.ppto);
+      d.detalle.filter(f => f.anio === d.anio - 1 && f.tipo === 'ETIQUETA').forEach(f => { o.anterior[f.mes - 1] = f.dpp; });
+    }
     d.mensual.filter(f => f.categoria.toLowerCase() === c.toLowerCase()).forEach(f => {
       o.real[f.mes - 1] = f.real; o.anterior[f.mes - 1] = f.anterior; o.ppto[f.mes - 1] = f.ppto;
       if (dppNotaUtil(f.obs)) o.notas.push({ mes: f.mes, t: f.obs });
     });
     // Sin comentarios propios en la hoja Mermas: los de BD DPP para esa categoría
-    delAnio.filter(f => f.categoria.toLowerCase() === c.toLowerCase() && dppNotaUtil(f.obs))
+    delAnio.filter(f => (f.tipo === 'ETIQUETA' ? 'etiqueta' : f.categoria.toLowerCase()) === c.toLowerCase() && dppNotaUtil(f.obs))
       .forEach(f => o.notas.push({ mes: f.mes, t: (c === 'Insumo Seco' ? (DPP_NOMBRE[f.tipo] || f.tipo) + ': ' : '') + f.obs }));
     o.notas.sort((a, b) => b.mes - a.mes);
+    if (c === 'Insumo Seco') {
+      o.merma = serie(); o.deMermas = [];
+      o.real = o.real.map((v, i) => {
+        const fs = DPP_SECOS.map(t => tipos[t].filas[i]);
+        if (!fs.every(f => f && f.teorico > 0 && f.merma != null)) { if (v != null) o.deMermas.push(i); return v; }
+        o.merma[i] = fs.reduce((s, f) => s + f.merma, 0);
+        return o.merma[i] / fs.reduce((s, f) => s + f.teorico, 0);
+      });
+    }
     const meses = o.real.map((v, i) => v == null ? -1 : i).filter(i => i > -1);
     const prom = a => { const v = meses.map(i => a[i]).filter(x => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };
     o.ytd = { real: prom(o.real), anterior: prom(o.anterior), ppto: prom(o.ppto) };
-    o.meses = meses;
+    o.meses = meses; o.hayAnterior = o.anterior.some(v => v != null);
     cats[c] = o;
   });
   const ultimo = Math.max(0, ...delAnio.filter(f => f.dpp != null).map(f => f.mes));
@@ -4683,6 +4699,14 @@ function dppPintar() {
   if (dppE.vista === 'ppto') DPP_TIPOS.forEach(t => dppGraficoPpto(t, d)); else DPP_CATS.forEach(([c], i) => dppGraficoEvo(c, i, d));
 }
 
+const dppRangoMeses = ms => ms.length ? (ms.length > 1 ? DPP_MES[ms[0]].toLowerCase() + '–' + DPP_MES[ms[ms.length - 1]].toLowerCase() : DPP_MES[ms[0]].toLowerCase()) : 'sin meses';
+// Qué suma el total y qué meses no se pueden recalcular por falta de consumos en la planilla
+function dppCriterio(d) {
+  const ms = d.cats['Insumo Seco'].deMermas, seguidos = ms.length < 2 || ms[ms.length - 1] - ms[0] === ms.length - 1;
+  return 'Insumo seco: cápsula, empaque, envase y tapas (criterio de Control de Gestión); las etiquetas van aparte.' +
+    (ms.length ? ` En ${seguidos ? dppRangoMeses(ms) : ms.map(i => DPP_MES[i].toLowerCase()).join(', ')} el total es el de la hoja Mermas: la planilla no tiene los consumos por material.` : '');
+}
+
 function dppNotasHtml(notas) {
   return `<button type="button" class="dpp-nota">💬 Notas${notas.length ? ' (' + notas.length + ')' : ''}<span class="txt">${notas.length
     ? notas.map(n => `<p><b>${DPP_MES[n.mes - 1]}</b> · ${dppEsc(n.t)}</p>`).join('') : 'Sin comentarios registrados.'}</span></button>`;
@@ -4699,37 +4723,40 @@ function dppHtmlPpto(d) {
   let h = '<div class="dpp-g2">';
   DPP_TIPOS.forEach(t => {
     const x = d.tipos[t], notas = x.filas.filter(f => f && dppNotaUtil(f.obs)).map(f => ({ mes: f.mes, t: f.obs })).reverse();
-    h += `<div class="chart-card"><div class="dpp-cab"><b>${DPP_NOMBRE[t]}</b><span class="der">${dppNotasHtml(notas)}<span class="dpp-tag">Presupuesto: ${dppPct(x.ppto)}</span></span></div>
+    h += `<div class="chart-card"><div class="dpp-cab"><b>${DPP_NOMBRE[t]}${t === 'ETIQUETA' ? ' <small class="dpp-sub">aparte del insumo seco</small>' : ''}</b><span class="der">${dppNotasHtml(notas)}<span class="dpp-tag">Presupuesto: ${dppPct(x.ppto)}</span></span></div>
       <div id="dpp-p-${t}" style="height:215px;"></div>
       <div class="dpp-ley"><span><i style="--c:${col.real}"></i>Real</span><span><i class="g" style="--c:${col.meta}"></i>Presupuesto</span><span><i class="p" style="--c:${col.ok}"></i>Dentro</span><span><i class="p" style="--c:${col.fuera}"></i>Fuera</span></div></div>`;
   });
   // Sexta tarjeta: el último mes cargado, todo junto
-  const m = d.ultimo - 1, filas = DPP_TIPOS.map(t => { const f = d.tipos[t].filas[m]; return [DPP_NOMBRE[t], f && f.dpp, d.tipos[t].ppto, f && f.merma, '']; });
-  DPP_CATS.forEach(([c]) => { const x = d.cats[c]; filas.push([c === 'Insumo Seco' ? 'Total insumo seco' : c, x.real[m], x.ppto[m], null, 'tot']); });
+  const m = d.ultimo - 1, deTipo = t => { const f = d.tipos[t].filas[m]; return [DPP_NOMBRE[t], f && f.dpp, d.tipos[t].ppto, f && f.merma, '']; };
+  const filas = DPP_SECOS.map(deTipo);
+  DPP_CATS.forEach(([c]) => { const x = d.cats[c];
+    filas.push(c === 'Etiqueta' ? deTipo('ETIQUETA') : [c === 'Insumo Seco' ? 'Total insumo seco' : c, x.real[m], x.ppto[m], x.merma ? x.merma[m] : null, 'tot']); });
   h += `<div class="chart-card"><div class="dpp-cab"><b>Resumen · ${DPP_MES[m] || ''} ${d.anio}</b><span class="dpp-tag">último mes cargado</span></div>
     <div style="overflow-x:auto;"><table class="table-obj" data-nosort><thead><tr><th>Tipo</th><th>DPP</th><th>Presup.</th><th>Δ pp</th><th>Merma (un.)</th></tr></thead><tbody>${filas.map(([n, v, p, me, c]) =>
-      `<tr${c ? ' style="background:var(--tr-hover)"' : ''}><td>${n}</td>${dppCelda(v, p)}<td>${dppPct(p)}</td><td>${v == null || p == null ? '—' : dppPct(v - p, true)}</td><td>${c ? '' : dppNum(me)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
-  h += `<div class="chart-card"><div class="dpp-cab"><b>Valores por mes · insumos secos</b><span class="dpp-tag">▲ fuera de presupuesto</span></div><div style="overflow-x:auto;">
-    <table class="table-obj"><thead><tr><th>Tipo de material</th><th>Presupuesto</th>${DPP_MES.map(x => `<th>${x}</th>`).join('')}<th>Promedio</th></tr></thead><tbody>${DPP_TIPOS.map(t => {
-      const x = d.tipos[t], v = x.real.filter(a => a != null), prom = v.length ? v.reduce((s, a) => s + a, 0) / v.length : null;
-      return `<tr><td>${DPP_NOMBRE[t]}</td><td data-sort="${x.ppto == null ? '' : x.ppto}">${dppPct(x.ppto)}</td>${x.real.map(a => dppCelda(a, x.ppto)).join('')}${dppCelda(prom, x.ppto)}</tr>`; }).join('')}</tbody></table></div>
-    <div class="dpp-pie">DPP = merma neta ÷ consumo teórico. Promedio: simple, de los meses cargados. Los datos se cargan en la planilla (botón “Abrir planilla”).</div></div>`;
+      `<tr${c ? ' style="background:var(--tr-hover)"' : ''}><td>${n}</td>${dppCelda(v, p)}<td>${dppPct(p)}</td><td>${v == null || p == null ? '—' : dppPct(v - p, true)}</td><td>${c && me == null ? '' : dppNum(me)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+  const seco = d.cats['Insumo Seco'], filaMes = (n, real, ppto, prom, tot) => `<tr${tot ? ' style="background:var(--tr-hover)"' : ''}><td>${n}</td><td>${dppPct(ppto[m])}</td>${real.map((a, i) => dppCelda(a, ppto[i])).join('')}${dppCelda(prom, ppto[m])}</tr>`;
+  const deMes = t => { const x = d.tipos[t], v = x.real.filter(a => a != null); return filaMes(DPP_NOMBRE[t], x.real, Array(12).fill(x.ppto), v.length ? v.reduce((s, a) => s + a, 0) / v.length : null); };
+  h += `<div class="chart-card"><div class="dpp-cab"><b>Valores por mes · insumos secos y etiquetas</b><span class="dpp-tag">▲ fuera de presupuesto</span></div><div style="overflow-x:auto;">
+    <table class="table-obj" data-nosort><thead><tr><th>Tipo de material</th><th>Presupuesto</th>${DPP_MES.map(x => `<th>${x}</th>`).join('')}<th>Promedio</th></tr></thead><tbody>${DPP_SECOS.map(deMes).join('')}${
+      filaMes('Total insumo seco', seco.real, seco.ppto, seco.ytd.real, true)}${deMes('ETIQUETA')}</tbody></table></div>
+    <div class="dpp-pie">DPP = merma neta ÷ consumo teórico. ${dppCriterio(d)} Promedio: simple, de los meses cargados. Los datos se cargan en la planilla (botón “Abrir planilla”).</div></div>`;
   return h;
 }
 
 function dppHtmlEvo(d) {
   const col = dppColores(), A = d.anio;
-  const rango = ms => ms.length ? (ms.length > 1 ? DPP_MES[ms[0]].toLowerCase() + '–' + DPP_MES[ms[ms.length - 1]].toLowerCase() : DPP_MES[ms[0]].toLowerCase()) : 'sin meses';
-  let h = '<div class="dpp-g3">' + DPP_CATS.map(([c, titulo], i) => `<div class="chart-card"><div class="dpp-cab"><b>${titulo}</b>${dppNotasHtml(d.cats[c].notas)}</div>
+  const tit = (t, sub) => `<b>${t}${sub ? ` <small class="dpp-sub">${sub}</small>` : ''}</b>`;
+  let h = '<div class="dpp-g2">' + DPP_CATS.map(([c, titulo, sub], i) => `<div class="chart-card"><div class="dpp-cab">${tit(titulo, sub)}${dppNotasHtml(d.cats[c].notas)}</div>
       <div id="dpp-e-${i}" style="height:300px;"></div>
-      <div class="dpp-ley"><span><i style="--c:${col.real}"></i>${A} real</span><span><i style="--c:${col.ant}"></i>${A - 1} real</span><span><i class="g" style="--c:${col.ppto}"></i>${A} presupuesto</span></div></div>`).join('') + '</div>';
-  h += DPP_CATS.map(([c, titulo]) => {
+      <div class="dpp-ley"><span><i style="--c:${col.real}"></i>${A} real</span>${d.cats[c].hayAnterior ? `<span><i style="--c:${col.ant}"></i>${A - 1} real</span>` : ''}<span><i class="g" style="--c:${col.ppto}"></i>${A} presupuesto</span></div></div>`).join('') + '</div>';
+  h += DPP_CATS.map(([c, titulo, sub]) => {
     const x = d.cats[c], fila = (n, s, y, pinta) => `<tr><td>${n}</td>${s.map((v, i) => pinta ? dppCelda(v, x.ppto[i]) : `<td>${dppPct(v)}</td>`).join('')}${pinta ? dppCelda(y, x.ytd.ppto) : `<td>${dppPct(y)}</td>`}</tr>`;
-    return `<div class="chart-card" style="margin-bottom:14px;"><div class="dpp-cab"><b>${titulo}</b><span class="dpp-tag">YTD: promedio ${rango(x.meses)}</span></div><div style="overflow-x:auto;">
+    return `<div class="chart-card" style="margin-bottom:14px;"><div class="dpp-cab">${tit(titulo, sub)}<span class="dpp-tag">YTD: promedio ${dppRangoMeses(x.meses)}</span></div><div style="overflow-x:auto;">
       <table class="table-obj" data-nosort><thead><tr><th>Serie</th>${DPP_MES.map(m => `<th>${m}</th>`).join('')}<th>YTD</th></tr></thead><tbody>
-      ${fila(A + ' real', x.real, x.ytd.real, true)}${fila((A - 1) + ' real', x.anterior, x.ytd.anterior)}${fila(A + ' presupuesto', x.ppto, x.ytd.ppto)}</tbody></table></div></div>`;
+      ${fila(A + ' real', x.real, x.ytd.real, true)}${x.hayAnterior ? fila((A - 1) + ' real', x.anterior, x.ytd.anterior) : ''}${fila(A + ' presupuesto', x.ppto, x.ytd.ppto)}</tbody></table></div></div>`;
   }).join('');
-  return h + `<div class="dpp-pie">YTD: promedio simple de los meses cargados de ${A}, los mismos meses para las tres series. Vino envasado: tipo de vino y vino base vendimia sumados.</div>`;
+  return h + `<div class="dpp-pie">YTD: promedio simple de los meses cargados de ${A}, los mismos meses para todas las series. ${dppCriterio(d)} Vino envasado: tipo de vino y vino base vendimia sumados.</div>`;
 }
 
 const dppEje = () => ({ labels:{ style:{ colors:getComputedStyle(document.body).getPropertyValue('--chart-tick').trim(), fontSize:'10px', fontFamily:'Montserrat', fontWeight:600 } } });
@@ -4779,12 +4806,12 @@ function dppGraficoEvo(cat, i, d) {
     markers: { size:[4, 3, 0, 0], strokeColors:c.borde, strokeWidth:1.5 },
     dataLabels: { enabled:true, enabledOnSeries:[0, 3], formatter:et, offsetY:-7, background:{ enabled:false }, style:{ fontSize:'8.5px', fontWeight:700, colors:[isDark ? '#F3F1EB' : '#4E1742'] } },
     xaxis: { type:'category', categories:cats, tooltip:{ enabled:false }, axisTicks:{ show:false }, axisBorder:{ show:false },
-             labels:{ hideOverlappingLabels:false, rotate:0, style:Object.assign(dppEje().labels.style, { fontSize:'9px' }) } },
+             labels:{ hideOverlappingLabels:false, rotate:0, formatter:v => window.innerWidth < 600 && DPP_MES.includes(v) ? v[0] : v, style:Object.assign(dppEje().labels.style, { fontSize:'9px' }) } },
     yaxis: dppRango(min, max),
     tooltip: { theme:isDark ? 'dark' : 'light', shared:true, intersect:false, custom:({ dataPointIndex:k }) => {
       if (k === 12) return '';
       const y = k > 12, v = y ? ytd : [x.real[k], x.anterior[k], x.ppto[k]], fuera = v[0] != null && v[2] != null && v[0] > v[2];
-      return `<div class="dpp-tip"><b>${y ? 'YTD · promedio de los meses cargados' : DPP_MES[k]}</b><br>${A} real <b>${dppPct(v[0])}</b>${v[0] == null ? '' : fuera ? ' ▲ fuera' : ' dentro'}<br>${A - 1} real ${dppPct(v[1])}<br>${A} presupuesto ${dppPct(v[2])}</div>`; } }
+      return `<div class="dpp-tip"><b>${y ? 'YTD · promedio de los meses cargados' : DPP_MES[k]}</b><br>${A} real <b>${dppPct(v[0])}</b>${v[0] == null ? '' : fuera ? ' ▲ fuera' : ' dentro'}${x.hayAnterior ? `<br>${A - 1} real ${dppPct(v[1])}` : ''}<br>${A} presupuesto ${dppPct(v[2])}</div>`; } }
   }));
 }
 

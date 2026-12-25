@@ -120,3 +120,7 @@ Reglas para el HTML:
     (YTD = promedio simple de los meses cargados, los mismos en las tres series; el vino llega neteado). Sólo
     lectura: se corrige en la planilla, cuyo link llega por la API. Este repo es público: ni el link ni los datos
     de la planilla van acá. Con una API anterior avisa que falta publicarla.
+    25-dic: el Insumo Seco sigue el criterio de Control de Gestión (cápsula + empaque + envase + tapas) y las
+    **etiquetas van aparte**, con su presupuesto, en las dos vistas. Se calcula en la página (`dppPreparar`, `DPP_SECOS`)
+    con merma ÷ consumo teórico de `BD DPP`; un mes sin consumos por material usa el total de `Mermas` y la nota al pie
+    dice cuáles. Sin cambio de API ni pedidos nuevos.
