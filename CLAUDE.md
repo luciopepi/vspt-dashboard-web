@@ -127,3 +127,11 @@ Reglas para el HTML:
     - La botella de Cajas y Pallets es Colón Selecto (Malbec en vidrio verde, Chardonnay en vidrio blanco): silueta (`HOMBRO`) y
       etiqueta en trazos vectoriales (`CS`, `lienzoEtiqueta` en `scene-kit.js`) redibujados de la foto del producto. No se sube la
       foto (el repo es público). La usan los dos motores: un cambio en la etiqueta se ve en el realista y en el simple.
+    - **Distribución según el plano (25-dic).** Los datos del plano están arriba del motor, iguales en los dos HTML: `P3_UBIC`
+      (dónde va cada equipo si en el maestro está sin ubicar o con la posición vieja; **lo que guarde un editor en otro lugar
+      manda**), `P3_CINTAS` (botellas), `P3_CINTA_CAJAS` (cajas: armadora → U → encajonadora → cerradora; en L1 y L2 la U cruza
+      por debajo de la cinta de botellas) y `P3_NUEVOS` (equipos del plano que no están en el maestro).
+    - La insertadora de separadores de L3 está en `P3_NUEVOS`: no se mueve ni lleva lubricación hasta darla de alta en
+      Mantenimiento → Equipos (L3, "INSERTADORA DE SEPARADORES"); ahí pasa a usarse la del maestro y la del plano desaparece.
+    - Medidas en `P3_MODELOS`: las tres cerradoras comparten `P3_CERRADORA`; el Sonic es un gabinete de 1 × 1 × 1,5 m al
+      costado de la cinta, con dos sopladores sobre la botella y sin cabina.

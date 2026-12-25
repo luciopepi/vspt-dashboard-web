@@ -485,19 +485,22 @@ function render() { if (D) renderPlanta(); }
 const P3_PLANO = 'assets/plano_fraccionamiento.json';
 const P3_SIN_UBICAR = { x0: 3, y0: 2.5, x1: 22, y1: 10 };      // zona del plano donde esperan los equipos sin posición
 const P3_CX = 28, P3_CZ = -27;                                    // centro de la planta
-// Modelo por equipo SAP: [tipo, ancho en x (m), profundidad en y (m)], relevado del DWG.
+// Modelo por equipo SAP: [tipo, ancho en x (m), profundidad en y (m), opciones], medido sobre el DWG.
+// Opciones: cinta = las cajas le llegan por P3_CINTA_CAJAS (no dibuja las suyas); eje = hacia dónde corre la línea;
+// caja, bot y ancho = carril de las cajas, centro y ancho de la mesa de botellas (m desde el centro) de la encajonadora.
+const P3_EN_CINTA = { cinta: true }, P3_CERRADORA = ['cerradora', 3.1, 1.2, P3_EN_CINTA];   // las tres cerradoras son iguales
 const P3_MODELOS = {
-  '300050723': ['armadora', 4.4, 2.5], '300050719': ['tolva', 0.6, 0.7], '300050968': ['capsuladora', 1.4, 3], '300050998': ['cerradora', 3.1, 1.7],
-  '300051045': ['despal', 5.6, 2.1], '300051068': ['encajonadora', 2.2, 3], '300051104': ['rotativa', 2.2, 1.6], '300051131': ['envolvedora', 2, 2.8],
-  '300051141': ['etiquetadora', 3.9, 3.2], '300062830': ['etiqcaja', 1.3, 1], '300062831': ['codificador', 0.7, 0.5], '300062832': ['codificador', 0.7, 0.5],
+  '300050723': ['armadora', 4, 1.4, P3_EN_CINTA], '300050719': ['tolva', 0.6, 0.7], '300050968': ['capsuladora', 1.4, 3], '300050998': P3_CERRADORA,
+  '300051045': ['despal', 5.6, 2.1], '300051068': ['encajonadora', 2.5, 3.25, { cinta: true, eje: 'x', caja: -1.31, bot: 0.95, ancho: 1.3 }], '300051104': ['rotativa', 2.2, 1.6], '300051131': ['envolvedora', 2, 2.8],
+  '300051141': ['etiquetadora', 2.5, 2.45], '300062830': ['etiqcaja', 1.3, 1], '300062831': ['codificador', 0.7, 0.5], '300062832': ['codificador', 0.7, 0.5],
   '300062833': ['codificador', 0.7, 0.5], '300062834': ['codificador', 0.7, 0.5], '300051208': ['tunel', 1.5, 3.2], '300051212': ['llenadora', 2.5, 2.1],
-  '300051312': ['rotativa', 1.6, 1.1], '300051381': ['magazin', 1.4, 2], '300051385': ['giratoria', 1.5, 1.9], '300051389': ['rodillos', 1.5, 2.7],
-  '300051393': ['rodillos', 6.1, 1.8], '300051351': ['rotativa', 1.6, 1], '300050732': ['armadora', 3, 2], '300050978': ['capsuladora', 1.2, 2.2],
-  '300051004': ['cerradora', 2.4, 1.4], '300051050': ['despal3', 7.5, 1.8], '300051075': ['encajonadora', 3.1, 1.6], '300051113': ['rotativa', 1.9, 2.2],
-  '300051150': ['etiquetadora', 1.9, 2.4], '300062835': ['codificador', 0.7, 0.5], '300062836': ['codificador', 0.7, 0.5], '300051201': ['tolva', 0.6, 0.8],
-  '300051222': ['llenadora', 2.3, 2.4], '300051284': ['tunel', 1.7, 5.2], '300051322': ['rotativa', 1.8, 1.6], '300050741': ['armadora', 3.4, 2.4],
-  '300050988': ['capsuladora', 1.4, 2.7], '300051010': ['cerradora', 3.1, 2.7], '300051055': ['despal', 2.1, 5.3], '300051082': ['encajonadora', 1.9, 4.5],
-  '300051122': ['rotativa', 2.2, 1.8], '300051136': ['envolvedora', 2.6, 2.1], '300051159': ['etiquetadora', 3.6, 4.2], '300051168': ['etiquetadora', 2.6, 3.5],
+  '300051312': ['rotativa', 1.6, 1.1], '300051381': ['magazin', 1.4, 2], '300051385': ['giratoria', 1.5, 1.9], '300051389': ['rodillos', 1.5, 2.7, { palet: 0 }],
+  '300051393': ['rodillos', 6.1, 1.4, { palet: 4 }], '300051351': ['rotativa', 1.6, 1], '300050732': ['armadora2', 3.1, 2.1, P3_EN_CINTA], '300050978': ['capsuladora', 1.2, 2.2],
+  '300051004': P3_CERRADORA, '300051050': ['despal3', 7.5, 1.8], '300051075': ['encajonadora', 2.1, 2.3, { cinta: true, eje: 'x', caja: 0.85, bot: -0.55, ancho: 1 }], '300051113': ['rotativa', 1.9, 2.2],
+  '300051150': ['etiquetadora', 1.75, 2.3], '300062835': ['codificador', 0.7, 0.5], '300062836': ['codificador', 0.7, 0.5], '300051201': ['tolva', 0.6, 0.8],
+  '300051222': ['llenadora', 2.3, 2.4], '300051284': ['sonic', 2.2, 3.5], '300051322': ['rotativa', 1.8, 1.6], '300050741': ['armadora', 1.4, 3.8, P3_EN_CINTA],
+  '300050988': ['capsuladora', 1.4, 2.7], '300051010': P3_CERRADORA, '300051055': ['despal', 1.85, 4.4], '300051082': ['encajonadora', 2.5, 1.6, { cinta: true, eje: 'y', caja: -0.75, bot: 0.65, ancho: 1 }],
+  '300051122': ['rotativa', 2.2, 1.8], '300051136': ['envolvedora', 2.6, 2.1], '300051159': ['etiquetadora', 2.4, 2.45], '300051168': ['etiquetadora', 2.4, 2.45],
   '300062837': ['codificador', 0.7, 0.5], '300062838': ['codificador', 0.7, 0.5], '300062839': ['codificador', 0.7, 0.5], '300062840': ['etiqcaja', 1.3, 1],
   '400013622': ['tunel', 1.5, 3.2], '300051232': ['llenadora', 2.4, 2], '300051332': ['rotativa', 1.5, 1.2], '300051342': ['rotativa', 1.5, 0.9],
   '400014553': ['caneria', 3, 0.6], '400014560': ['tablero', 1.6, 0.6], 'LOC-0001': ['rotativa', 1.6, 1]
@@ -505,18 +508,61 @@ const P3_MODELOS = {
 // Equipos nuevos sin modelo relevado: uno típico de su sector.
 const P3_POR_SECTOR = {
   DESP: ['despal', 4, 2], ENJI: ['rotativa', 2, 1.6], LLEN: ['llenadora', 2.4, 2.1], TAPA: ['rotativa', 1.6, 1], TROS: ['rotativa', 1.6, 1],
-  ATAP: ['tolva', 0.6, 0.7], INER: ['tolva', 0.6, 0.8], LEXT: ['tunel', 1.5, 3.2], SECA: ['tunel', 1.7, 5.2], CAPS: ['capsuladora', 1.4, 2.7],
-  ETIQ: ['etiquetadora', 3, 3], ENCA: ['encajonadora', 2, 3.5], ACAJ: ['armadora', 3.4, 2.4], CCAJ: ['cerradora', 3.1, 1.7],
+  ATAP: ['tolva', 0.6, 0.7], INER: ['tolva', 0.6, 0.8], LEXT: ['tunel', 1.5, 3.2], SECA: ['sonic', 2.2, 3.5], CAPS: ['capsuladora', 1.4, 2.7],
+  ETIQ: ['etiquetadora', 3, 3], ENCA: ['encajonadora', 2, 3.5], ACAJ: ['armadora', 3.4, 2.4], CCAJ: ['cerradora', 3.1, 1.2],
   ESTR: ['envolvedora', 2.3, 2.4], TRAN: ['rodillos', 1.5, 2.5]
 };
 // Cintas de botellas: recorridos sobre el plano (no se mueven con "Ubicar equipos").
+// Cintas de botellas: recorridos sobre el plano (no se mueven con "Ubicar equipos").
 const P3_CINTAS = {
-  '300051397': [[[38.2, 11.75], [38.55, 11.75], [38.55, 37.55], [35.0, 37.55]], [[30.9, 37.7], [26.4, 37.7]]],
-  '300051401': [[[44.55, 7.2], [44.55, 44.3], [20.4, 44.3]]],
-  '300051405': [[[49.2, 12.1], [49.2, 12.9], [51.2, 12.9], [51.2, 49.2]], [[49.0, 50.3], [36.5, 50.3]]]
+  '300051397': [[[38.2, 11.75], [38.55, 11.75], [38.55, 37.55], [34.0, 37.55]], [[31.6, 37.6], [24.4, 37.6]]],
+  '300051401': [[[44.6, 7.2], [44.6, 29.4], [44.92, 30.2], [44.92, 44.65], [24.7, 44.65]]],
+  '300051405': [[[49.1, 11.4], [50.65, 11.4], [50.65, 22.6], [51.2, 23.3], [51.2, 48.4]]]
 };
+// Cinta de cajas de cada línea, en el sentido en que corre: sale vacía de la armadora, da la vuelta en U, pasa por la
+// encajonadora y la cerradora. Puntos [x, y, altura (m)]; un 1 al final: desde ahí va por adentro de un equipo (sin
+// cinta propia). La U cruza la cinta de botellas por abajo: ahí va a 0,38 m.
+const p3Arco = (cx, cy, r, a0, a1, h0, h1, n = 9) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a), h0 + (h1 - h0) * i / n]; });
+const p3TramoFinal = y => [[23.5, y, 0.58], [20.9, y, 0.71], [20.35, y, 0.71, 1], [17.25, y, 0.71], [9.4, y, 0.71]];
+const P3_CINTA_CAJAS = {
+  '300051397': [[19.5, 37.2, 0.75, 1], [20.4, 37.2, 0.75], [21.3, 37.2, 0.75], [24, 37.2, 0.38], ...p3Arco(27.5, 38.23, 1.03, -90, 0, 0.38, 0.38), ...p3Arco(27.5, 39.33, 1.03, 0, 90, 0.42, 0.58), [26.6, 40.36, 0.58, 1], [24.1, 40.36, 0.58], ...p3TramoFinal(40.36)],
+  '300051401': [[20.7, 46.57, 0.75, 1], [21.3, 46.57, 0.75], [22.2, 46.57, 0.75], [24.9, 46.57, 0.38], ...p3Arco(27.5, 45.54, 1.03, 90, 0, 0.38, 0.38), ...p3Arco(27.5, 44.43, 1.03, 0, -90, 0.38, 0.58), [26.25, 43.4, 0.58, 1], [24.15, 43.4, 0.58], ...p3TramoFinal(43.4)],
+  '300051405': [[49.4, 45.1, 0.75, 1], [49.4, 46, 0.75], [49.4, 47.1, 0.58, 1], [49.4, 48.7, 0.58], ...p3Arco(48.2, 48.97, 1.2, 0, 90, 0.58, 0.71), [47.2, 50.17, 0.71, 1], [45.2, 50.17, 0.71], [40.75, 50.17, 0.71, 1], [37.65, 50.17, 0.71], [36.2, 50.17, 0.71]]
+};
+// Los tramos con cinta a la vista, como los de botellas.
+function p3TramosCajas(id) {
+  const res = []; let t = [];
+  for (const [x, y, , adentro] of P3_CINTA_CAJAS[id] || []) { t.push([x, y]); if (adentro) { if (t.length > 1) res.push(t); t = []; } }
+  if (t.length > 1) res.push(t);
+  return res;
+}
 // Horno de cápsulas: en SAP es parte de la capsuladora; se dibuja pegado a ella [dx, dy, ancho, profundidad].
-const P3_HORNOS = { '300050968': [-1.1, -1.5, 2.0, 0.8], '300050988': [-0.25, -2.35, 2.1, 1.6] };
+const P3_HORNOS = { '300050968': [-1.1, -1.5, 2.0, 0.8], '300050988': [-0.3, -1.8, 2.0, 0.7] };
+// Huella en el plano 2D de los equipos que no son un rectángulo: [dx, dy, ancho, profundidad].
+const P3_PARTES = { sonic: [[-0.6, -0.3, 1, 1], [0.575, 0, 0.13, 2.7], [0.925, 0, 0.13, 2.7]] };
+// Dónde va cada equipo según el plano con los nombres (25-dic): [x, y, giro, posiciones anteriores (con su giro)].
+// Vale para los que en el maestro siguen sin ubicar o con una de esas posiciones anteriores: el relevamiento viejo tenía
+// rótulos cruzados y dos equipos girados.
+// Lo que un editor guarde con "Ubicar equipos" en cualquier otro lugar manda sobre esto.
+const P3_UBIC = {
+  '300050723': [18.4, 37.2, 0, [[18.3, 37.45]]], '300051068': [25.35, 39.05, 0, [[25.2, 38.7]]], '300050998': [18.8, 40.36, 0, [[18.85, 40.45]]], '300051141': [32.8, 36.65, 0, [[32.95, 36.4]]],
+  '300050732': [19.75, 46, 0, [[6, 6]]], '300051075': [25.2, 44.25, 0, [[18.85, 43.6]]], '300051004': [18.8, 43.4, 0, [[10, 6]]], '300051150': [44.2, 40.55, 180, [[44.35, 40.4]]],
+  '300051284': [43.85, 26.45, 0, [[44.75, 26.5], [24.3, 7.2]]],
+  '400013622': [51.2, 25.2, 0, []], '300050988': [50.9, 30.2, 0, [[50.9, 27.95]]], '300051168': [50.2, 34.1, 180, [[50.3, 39.15], [50.75, 31.85], [50.05, 32.05, 180]]],
+  '300051159': [50.2, 39.3, 180, [[50.8, 34.7], [50.7, 37.55], [49.75, 37.45, 180]]], '300050741': [49.4, 44.1, 0, [[45.6, 49.5]]], '300051082': [50.15, 47.9, 0, [[49.75, 44.15]]],
+  '300051055': [49.05, 9.2, 0, [[49.15, 9.45, 90]]], '300051389': [15.4, 43.9, 0, [[15.35, 44.25, 90]]], '300051381': [15.4, 46.25, 0, [[15.4, 46.6]]],
+  insertadora: [46.2, 49.99, 0, []], '300051010': [39.2, 50.17, 0, [[50.55, 47.95]]]
+};
+// Equipos que están en el plano y todavía no en el maestro: se dibujan igual. Cuando alguien da de alta uno con ese
+// nombre en Mantenimiento, se usa el del maestro.
+const P3_ES_INSERT = /INSERTADORA|SEPARADOR/i;
+const P3_NUEVOS = [{ equipo_sap: 'PLANO-INSERTADORA-L3', linea: 'L3', lineas_horas: 'L3', sector: '', nombre: 'INSERTADORA DE SEPARADORES', activo: 'SI', _plano: true }];
+function p3Eqs() {
+  const hay = D.equipos.some(e => P3_ES_INSERT.test(e.nombre) && eqLinea(e) === 'L3' && si(e.activo));
+  if (hay) return D.equipos;
+  P3_NUEVOS.forEach(e => { IX.eq[e.equipo_sap] = e; });
+  return D.equipos.concat(P3_NUEVOS);
+}
 const P3_ROL = { body: '--s-inox', trim: '--s-trim', accent: '--s-accent', steel: '--s-inox2', wood: '--s-wood', glass: '--s-glass', card: '--s-card', guard: '--s-body', belt: '--s-inox2', bottle: '--s-glass', dark: '--s-dark', screen: '--s-screen', film: '--s-film',
   vacia: '--s-vacia', frame: '--s-frame', handle: '--s-handle', panel: '--s-panel', red: '--s-red', blue: '--s-blue', white: '--s-white', tape: '--s-tape' };
 let P3 = null;             // escena, se arma una sola vez
@@ -547,15 +593,18 @@ function p3Modelo(e) {
 function p3ModeloBase(e) {
   const m = P3_MODELOS[String(e.equipo_sap)]; if (m) return m;
   const n = String(e.nombre || '').toUpperCase();
+  if (P3_ES_INSERT.test(n)) return ['insertadora', 2, 1];
   if (/KETAN/.test(n)) return ['etiqcaja', 1.3, 1];
   if (/DOMINO|FOX ?JET|HITACHI|IMPRESORA/.test(n)) return ['codificador', 0.7, 0.5];
   return P3_POR_SECTOR[String(e.sector || '').toUpperCase()] || ['caja', 1.5, 1.5];
 }
-// Posición guardada (o la que se está moviendo); null si el equipo todavía no se ubicó.
+// Posición guardada (o la que se está moviendo), la del plano si no hay otra; null si el equipo todavía no se ubicó.
 function p3Pos(e) {
-  const m = p3.mov[String(e.equipo_sap)]; if (m) return m;
-  const x = p3Num(e.pos_x), y = p3Num(e.pos_y);
-  return isFinite(x) && isFinite(y) ? { x, y, rot: p3Num(e.rot) || 0 } : null;
+  const id = String(e.equipo_sap), m = p3.mov[id]; if (m) return m;
+  const x = p3Num(e.pos_x), y = p3Num(e.pos_y), hay = isFinite(x) && isFinite(y);
+  const u = P3_UBIC[id] || (P3_ES_INSERT.test(e.nombre) && eqLinea(e) === 'L3' ? P3_UBIC.insertadora : null);
+  if (u && (!hay || u[3].some(([a, b, r = 0]) => Math.abs(a - x) < 0.03 && Math.abs(b - y) < 0.03 && Math.abs((p3Num(e.rot) || 0) - r) < 1))) return { x: u[0], y: u[1], rot: u[2] };
+  return hay ? { x, y, rot: p3Num(e.rot) || 0 } : null;
 }
 const p3EnEspera = p => p.x >= P3_SIN_UBICAR.x0 && p.x <= P3_SIN_UBICAR.x1 && p.y >= P3_SIN_UBICAR.y0 && p.y <= P3_SIN_UBICAR.y1;
 // Por equipo: estado, horas de uso de 28 días y tareas de la OT elegida (con cuántas ya cargadas).
@@ -1138,8 +1187,8 @@ function p3InstBotellas(g, meshes, pts, kind) {
 }
 // Dibuja un tipo de máquina de w × d (m) dentro del grupo g, corrido (ox, oz). Devuelve la altura.
 // Las piezas que se mueven van en subgrupos y quedan anotadas en g.userData.anim (las mueve p3AnimMaquina).
-function p3Forma(tipo, w, d, M, g, meshes, ox = 0, oz = 0) {
-  const T = P3.T, L = Math.max(w, d), S = Math.min(w, d), alongZ = d > w, PI = Math.PI;
+function p3Forma(tipo, w, d, M, g, meshes, ox = 0, oz = 0, op = {}) {
+  const T = P3.T, alongZ = op.eje ? op.eje === 'y' : d > w, L = alongZ ? d : w, S = alongZ ? w : d, PI = Math.PI;
   const at = (u, v) => alongZ ? [v, -u] : [u, v];        // u: eje largo, v: eje corto
   const anim = g.userData.anim || (g.userData.anim = []);
   if (!ox && !oz) g.userData.ejeU = at(1, 0);
@@ -1166,6 +1215,31 @@ function p3Forma(tipo, w, d, M, g, meshes, ox = 0, oz = 0) {
   const grid = (nu, nv, su, sv, y, u0 = 0, v0 = 0) => { const r = []; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) r.push([u0 + (i - (nu - 1) / 2) * su, y, v0 + (j - (nv - 1) / 2) * sv]); return r; };
   const botellas = (pts, kind = 'llena', flip = false) => p3InstBotellas(par, meshes, pts.map(([u, y, v]) => { const [x, z] = loc(u, v); return [x, y, z, flip]; }), kind, M);
   const cajas = (nu, nv, nl, cu, cv, ch, u0, y0, v0, mat = M.caja) => { const pts = []; for (let k = 0; k < nl; k++) pts.push(...grid(nu, nv, cu, cv, y0 + ch / 2 + k * ch, u0, v0)); inst(new T.BoxGeometry((alongZ ? cv : cu) * 0.95, ch * 0.94, (alongZ ? cu : cv) * 0.95), mat, pts); };
+  // caño entre puntos [u, y, v]: codos redondeados de radio rc o, con `suave`, una manguera; `onda`: corrugado
+  const pto = ([u, y, v]) => { const [x, z] = loc(u, v); return new T.Vector3(x, y, z); };
+  const poner = (geo, mat) => { const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; par.add(m); meshes.push(m); return m; };
+  const tubo = (pts, r, mat, { rc = 0.2, suave, onda = 0, n = 40, seg = 18 } = {}) => {
+    const V = pts.map(pto); let cam;
+    if (suave) cam = new T.CatmullRomCurve3(V, false, 'centripetal');
+    else {
+      cam = new T.CurvePath(); let a = V[0];
+      for (let i = 1; i < V.length - 1; i++) {
+        const b = V[i], d1 = a.clone().sub(b), d2 = V[i + 1].clone().sub(b), k = Math.min(rc, d1.length() * 0.9, d2.length() * 0.45), p = b.clone().addScaledVector(d1.normalize(), k), q = b.clone().addScaledVector(d2.normalize(), k);
+        cam.add(new T.LineCurve3(a, p)); cam.add(new T.QuadraticBezierCurve3(p, b, q)); a = q;
+      }
+      cam.add(new T.LineCurve3(a, V[V.length - 1]));
+    }
+    const geo = new T.TubeGeometry(cam, n, r, seg), P = geo.attributes.position, N = geo.attributes.normal;
+    if (onda) { for (let i = 0; i < P.count; i++) { const k = onda * Math.cos(Math.floor(i / (seg + 1)) * Math.PI / 2); P.setXYZ(i, P.getX(i) + N.getX(i) * k, P.getY(i) + N.getY(i) * k, P.getZ(i) + N.getZ(i) * k); } geo.computeVertexNormals(); }
+    return poner(geo, mat);
+  };
+  // barra redonda (o cónica) de un punto a otro
+  const barra = (p1, p2, r1, r2, mat, seg = 20) => {
+    const a = pto(p1), b = pto(p2), d = b.clone().sub(a), m = poner(new T.CylinderGeometry(r2, r1, d.length(), seg), mat);
+    m.position.copy(a).addScaledVector(d, 0.5); m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()); return m;
+  };
+  // palets de madera, con `capas` camadas de cajas
+  const palets = (pts, capas) => { const im = new T.InstancedMesh(p3GeoPalet(capas, alongZ), M.wood, pts.length), o = new T.Object3D(); pts.forEach(([u, y, v], i) => { const [x, z] = loc(u, v); o.position.set(x, y, z); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.castShadow = im.receiveShadow = true; im.userData.listo = true; par.add(im); meshes.push(im); return im; };
   const patas = (lu, lv, h, u = 0, v = 0) => [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([a, b]) => { B(0.06, h, 0.06, M.steel, u + a * (lu / 2 - 0.05), 0, v + b * (lv / 2 - 0.05)); C(0.05, 0.025, M.dark, u + a * (lu / 2 - 0.05), 0, v + b * (lv / 2 - 0.05), 16); });
   const ruedas = (lu, lv, h, u = 0, v = 0) => [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([a, b]) => { const pu = u + a * (lu / 2 - 0.06), pv = v + b * (lv / 2 - 0.06); B(0.05, h - 0.1, 0.05, M.steel, pu, 0.1, pv); B(0.07, 0.03, 0.07, M.steel, pu, 0.08, pv); Cv(0.045, 0.035, M.dark, pu, 0.045, pv, 16); });
   const gab = (h, lu = L, lv = S, u = 0, v = 0) => { B(lu * 0.97, 0.1, lv * 0.97, M.dark, u, 0, v); B(lu, h - 0.14, lv, M.body, u, 0.1, v); B(lu * 1.004, 0.06, lv * 1.004, M.trim, u, h - 0.2, v); B(lu * 1.01, 0.04, lv * 1.01, M.steel, u, h - 0.04, v); return h; };
@@ -1200,6 +1274,7 @@ function p3Forma(tipo, w, d, M, g, meshes, ox = 0, oz = 0) {
     vs.forEach(v => { for (let i = 0; i < n; i++) pts.push([u0 + i * paso, y, v]); });
     let partes;
     if (kind === 'caja') { const [cu, cv, ch] = opc.dim; partes = [{ im: inst(new T.BoxGeometry((alongZ ? cv : cu) * 0.95, ch * 0.94, (alongZ ? cu : cv) * 0.95), M.caja, pts.map(([u, yy, v]) => [u, yy + ch / 2, v])), off: ch / 2 }]; }
+    else if (kind === 'palet') partes = [{ im: palets(pts, opc.capas), off: 0 }];
     else partes = botellas(pts, kind);
     partes.forEach(p => { p.im.frustumCulled = false; p.im.userData.anim = true; });
     const [ax, az] = at(1, 0);
@@ -1397,22 +1472,23 @@ function p3Forma(tipo, w, d, M, g, meshes, ox = 0, oz = 0) {
       top = 3.1; luz = [us, 3.04, -(pv / 2 + 0.14)]; break;
     }
     case 'encajonadora': {  // pick & place: canales de botellas, cabezal con tulipas que baja, toma y deja en la caja
+      const vc = op.caja ?? S * 0.28, vb = op.bot ?? -S * 0.25, ab = op.ancho ?? S * 0.42, pc = ab / 4.4;
       [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([a, b]) => B(0.1, 2.05, 0.1, M.trim, a * (L / 2 - 0.05), 0, b * (S / 2 - 0.05)));
       [-1, 1].forEach(b => { B(L, 0.1, 0.1, M.trim, 0, 2.0, b * (S / 2 - 0.05)); B(0.1, 0.1, S, M.trim, b * (L / 2 - 0.05), 2.0, 0); });
-      B(L * 0.9, 0.8, S * 0.42, M.body, 0, 0, -S * 0.25); B(L * 0.9, 0.03, S * 0.42, M.steel, 0, 0.8, -S * 0.25);
-      for (let i = 0; i < 5; i++) B(L * 0.86, 0.1, 0.012, M.steel, 0, 0.83, -S * 0.44 + i * S * 0.095);
-      filaMov(L * 0.4, 0.83, -L * 0.4, [0, 1, 2, 3].map(j => -S * 0.25 + (j - 1.5) * S * 0.095), 'etiq', 0.085, 0.2);
-      B(L, 0.55, S * 0.34, M.steel, 0, 0, S * 0.28); B(L, 0.03, S * 0.3, M.dark, 0, 0.55, S * 0.28);
-      filaMov(L, 0.58, -L / 2, [S * 0.28], 'caja', 0.75, 0.18, { dim: [0.42, 0.32, 0.3] });
+      B(L * 0.9, 0.8, ab, M.body, 0, 0, vb); B(L * 0.9, 0.03, ab, M.steel, 0, 0.8, vb);
+      for (let i = 0; i < 5; i++) B(L * 0.86, 0.1, 0.012, M.steel, 0, 0.83, vb + (i - 2) * pc);
+      filaMov(L * 0.4, 0.83, -L * 0.4, [0, 1, 2, 3].map(j => vb + (j - 1.5) * pc), 'etiq', 0.085, 0.2);
+      if (op.cinta) { B(L, 0.44, 0.44, M.steel, 0, 0, vc); rollers(L, 0.38, 0.55, 0, vc, 0.11); [-1, 1].forEach(s => B(L, 0.1, 0.03, M.steel, 0, 0.5, vc + s * 0.205)); }
+      else { B(L, 0.55, S * 0.34, M.steel, 0, 0, vc); B(L, 0.03, S * 0.3, M.dark, 0, 0.55, vc); filaMov(L, 0.58, -L / 2, [vc], 'caja', 0.75, 0.18, { dim: [0.42, 0.32, 0.3] }); }
       B(0.24, 0.14, S * 0.95, M.steel, L * 0.12, 1.86, 0);
       let lleva = [];
-      const cab = grupo(L * 0.12, -S * 0.25, () => {
-        C(0.04, 0.4, M.steel, L * 0.12, 1.56, -S * 0.25, 10);
-        B(0.5, 0.2, 0.4, M.accent, L * 0.12, 1.46, -S * 0.25);
-        inst(new T.CylinderGeometry(0.032, 0.022, 0.14, 8), M.dark, grid(4, 3, 0.1, 0.1, 1.39, L * 0.12, -S * 0.25));
-        lleva = botellas(grid(4, 3, 0.1, 0.1, 1.1, L * 0.12, -S * 0.25), 'etiq');
+      const cab = grupo(L * 0.12, vb, () => {
+        C(0.04, 0.4, M.steel, L * 0.12, 1.56, vb, 10);
+        B(0.5, 0.2, 0.4, M.accent, L * 0.12, 1.46, vb);
+        inst(new T.CylinderGeometry(0.032, 0.022, 0.14, 8), M.dark, grid(4, 3, 0.1, 0.1, 1.39, L * 0.12, vb));
+        lleva = botellas(grid(4, 3, 0.1, 0.1, 1.1, L * 0.12, vb), 'etiq');
       });
-      anim.push({ k: 'pp', o: cab, x0: cab.position.x, z0: cab.position.z, dv: at(0, S * 0.53), dy: 0.27, per: 4.2, lleva });
+      anim.push({ k: 'pp', o: cab, x0: cab.position.x, z0: cab.position.z, dv: at(0, vc - vb), dy: 0.27, per: 4.2, lleva });
       B(L * 0.98, 1.7, S * 0.98, M.guard, 0, 0.15, 0);
       top = 2.15; break;
     }
@@ -1427,7 +1503,7 @@ function p3Forma(tipo, w, d, M, g, meshes, ox = 0, oz = 0) {
       const tor = add(new T.TorusGeometry(0.1, 0.014, 8, 24), M.dark, ub - lb * 0.15, 0.6, S / 2 + 0.03); tor.rotation.y = alongZ ? PI / 2 : 0;
       const uc = ub + lb / 2 - 0.16;
       B(0.3, 1.55, 0.26, M.body, uc, 0.1, S / 2 - 0.13); B(0.22, 0.16, 0.27, M.screen, uc, 1.3, S / 2 - 0.13); Cv(0.03, 0.04, M.red, uc + 0.08, 1.15, S / 2 + 0.01, 12);
-      if (lr > 0.3) { patas(lr, S * 0.6, 0.68, ur); [-1, 1].forEach(s => B(lr, 0.08, 0.04, M.steel, ur, 0.66, s * S * 0.3)); rollers(lr, S * 0.58, 0.72, ur, 0, 0.11); filaMov(lr, 0.75, ur - lr / 2, [0], 'caja', 0.8, 0.22, { dim: [0.42, 0.32, 0.3], fijo: true }); }
+      if (lr > 0.3) { patas(lr, S * 0.6, 0.68, ur); [-1, 1].forEach(s => B(lr, 0.08, 0.04, M.steel, ur, 0.66, s * S * 0.3)); rollers(lr, S * 0.58, 0.72, ur, 0, 0.11); if (!op.cinta) filaMov(lr, 0.75, ur - lr / 2, [0], 'caja', 0.8, 0.22, { dim: [0.42, 0.32, 0.3], fijo: true }); }
       top = 2.15; luz = [uc, 1.65, S / 2 - 0.13]; break;
     }
     case 'cerradora': {  // cerradora de cajas: rodillos de entrada y salida, puente con cabezal rojo, bobinas de cinta arriba y abajo, ruedas
@@ -1441,29 +1517,102 @@ function p3Forma(tipo, w, d, M, g, meshes, ox = 0, oz = 0) {
       B(0.14, 0.1, S * 0.9, M.body, 0, hr + 1.1);
       B(lc * 0.85, 0.12, S * 0.5, M.red, 0, 1.36); B(0.3, 0.22, 0.2, M.dark, -lc * 0.18, 1.48, 0);
       Cv(0.2, 0.08, M.tape, -lc * 0.05, 2.02, 0, 28); Cv(0.07, 0.09, M.dark, -lc * 0.05, 2.02, 0, 12);
-      filaMov(L, hr + 0.03, -L / 2, [0], 'caja', 1.1, 0.3, { dim: [0.5, 0.38, 0.34] });
+      if (!op.cinta) filaMov(L, hr + 0.03, -L / 2, [0], 'caja', 1.1, 0.3, { dim: [0.5, 0.38, 0.34] });
       top = 2.25; luz = [0, hr + 1.2, -S * 0.43]; break;
     }
-    case 'magazin': {
-      [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([a, b]) => B(0.08, 2.3, 0.08, M.trim, a * (w / 2 - 0.05), 0, b * (d / 2 - 0.05)));
-      for (let i = 0; i < 5; i++) { B(L * 0.9, 0.04, S * 0.9, M.steel, 0, 0.1 + i * 0.44); cajas(1, 1, 1, L * 0.84, S * 0.84, 0.26, 0, 0.14 + i * 0.44, 0); }
+    case 'armadora2': {  // armadora de L2: cuerpo sobre la salida y almacén de planchas al costado
+      const sb = 0.95, vb = -S / 2 + sb / 2, lr = 0.6, lb = L - lr, ub = -L / 2 + lb / 2, ur = L / 2 - lr / 2, lm = S - sb, vm = S / 2 - lm / 2, um = -L / 2 + 0.72;
+      B(lb * 0.98, 0.1, sb * 0.97, M.dark, ub, 0, vb); B(lb, 1.15, sb, M.body, ub, 0.1, vb); B(lb * 1.01, 0.04, sb * 1.01, M.steel, ub, 1.25, vb);
+      [-1, 0, 1].forEach(i => B(0.014, 0.95, 0.014, M.dark, ub + i * lb * 0.27, 0.2, vb + sb / 2 + 0.004));
+      resguardo(lb, sb, 1.29, 0.85, ub, vb, M.body); cajas(1, 1, 1, 0.42, 0.32, 0.3, ub + lb * 0.25, 1.29, vb);
+      [-1, 1].forEach(s => { B(0.05, 0.05, lm, M.steel, um + s * 0.42, 0.95, vm); [-0.4, 0.4].forEach(t => B(0.05, 0.95, 0.05, M.steel, um + s * 0.42, 0, vm + t * lm)); });
+      inst(new T.BoxGeometry(alongZ ? 0.016 : 0.86, 0.7, alongZ ? 0.86 : 0.016), M.caja, Array.from({ length: 20 }, (_, i) => [um, 1.35, vm - lm / 2 + 0.06 + i * (lm - 0.14) / 19]));
+      B(0.9, 0.5, 0.03, M.steel, um, 1.0, S / 2 - 0.02);
+      const uc = ub + lb / 2 - 0.2; B(0.3, 1.55, 0.26, M.body, uc, 0.1, vb + sb / 2 + 0.13); B(0.22, 0.16, 0.27, M.screen, uc, 1.3, vb + sb / 2 + 0.13); Cv(0.03, 0.04, M.red, uc + 0.08, 1.15, vb + sb / 2 + 0.27, 12);
+      patas(lr, 0.5, 0.68, ur, vb); [-1, 1].forEach(s => B(lr, 0.08, 0.04, M.steel, ur, 0.66, vb + s * 0.22)); rollers(lr, 0.42, 0.72, ur, vb, 0.11);
+      top = 2.15; luz = [uc, 1.65, vb + sb / 2 + 0.13]; break;
+    }
+    case 'insertadora': {  // insertadora de separadores (L3): pórtico cerrado de 2,5 m; el cabezal toma el separador de la pila y lo mete en la caja
+      const vc = -0.18, vs = 0.27, hr = 0.68;
+      [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([a, b]) => { B(0.08, 1.95, 0.08, M.body, a * (L / 2 - 0.04), 0.04, b * (S / 2 - 0.04)); C(0.05, 0.04, M.dark, a * (L / 2 - 0.04), 0, b * (S / 2 - 0.04), 16); });
+      [-1, 1].forEach(b => { B(L - 0.16, 0.52, 0.03, M.body, 0, 0.1, b * (S / 2 - 0.04)); B(L, 0.06, 0.06, M.body, 0, 0.62, b * (S / 2 - 0.04)); B(L, 0.06, 0.06, M.body, 0, 1.9, b * (S / 2 - 0.04)); B(0.05, 1.22, 0.05, M.frame, 0, 0.68, b * (S / 2 - 0.03)); });
+      [-1, 1].forEach(a => { B(0.06, 0.06, S - 0.16, M.body, a * (L / 2 - 0.04), 1.2, 0); B(0.06, 0.06, S - 0.16, M.body, a * (L / 2 - 0.04), 0.1, 0); B(0.02, 0.66, S - 0.16, M.guard, a * (L / 2 - 0.04), 1.26, 0); B(0.02, 0.6, 0.36, M.body, a * (L / 2 - 0.04), 0.62, 0.26); });
+      B(L - 0.16, 1.2, 0.02, M.guard, 0, 0.7, S / 2 - 0.04); B(L - 0.16, 1.2, 0.02, M.guard, 0, 0.7, -S / 2 + 0.04);
+      [-0.09, 0.09].forEach(u => [-1, 1].forEach(b => B(0.025, 0.2, 0.035, M.handle, u, 1.2, b * (S / 2 - 0.005))));
+      B(L, 0.36, S, M.body, 0, 1.96); B(L * 1.005, 0.03, S * 1.01, M.trim, 0, 1.96); B(L * 0.99, 0.02, S * 0.98, M.steel, 0, 2.31);
+      B(0.75, 0.18, 0.55, M.panel, 0.35, 2.32, 0); for (let i = 0; i < 5; i++) B(0.5, 0.012, 0.012, M.dark, 0.35, 2.35 + i * 0.026, 0.28);
+      [-1, 1].forEach(s => B(L, 0.1, 0.03, M.steel, 0, hr - 0.06, vc + s * 0.215)); rollers(L, 0.4, hr, 0, vc, 0.11);
+      // pila de separadores de cartón, del lado del operador
+      B(0.56, 0.04, 0.34, M.steel, 0, 0.46, vs); [-1, 1].forEach(s => [-1, 1].forEach(q => C(0.01, 0.62, M.steel, s * 0.23, 0.48, vs + q * 0.16, 8)));
+      for (let i = 0; i < 15; i++) B(0.4, 0.024, 0.28, M.card, (i % 3 - 1) * 0.004, 0.5 + i * 0.03, vs);
+      B(0.1, 0.1, S * 0.86, M.steel, 0, 1.8, 0); [-0.03, 0.03].forEach(u => Cv(0.012, S * 0.86, M.dark, u, 1.77, 0, 8));
+      const lleva = [], cab = grupo(0, vs, () => {
+        B(0.2, 0.12, 0.16, M.blue, 0, 1.66, vs); C(0.028, 0.34, M.steel, 0, 1.5, vs, 12); [-0.09, 0.09].forEach(u => C(0.01, 0.3, M.steel, u, 1.5, vs, 8));
+        B(0.36, 0.04, 0.24, M.accent, 0, 1.48, vs); inst(new T.CylinderGeometry(0.018, 0.026, 0.05, 10), M.dark, grid(3, 2, 0.13, 0.14, 1.455, 0, vs));
+        [[0.38, 0.005, 0], [0.005, 0.28, -0.065], [0.005, 0.28, 0.065]].forEach(([lu, lv, u]) => { const m = B(lu, 0.2, lv, M.card, u, 1.23, vs); m.userData.anim = true; lleva.push({ im: m }); });
+      });
+      anim.push({ k: 'pp', o: cab, x0: cab.position.x, z0: cab.position.z, dv: at(0, vc - vs), dy: 0.49, per: 3.8, lleva });
+      hmi(L / 2 - 0.3, S / 2 + 0.06, 0.95); Cv(0.03, 0.04, M.red, L / 2 - 0.55, 0.86, S / 2, 12);
+      top = 2.5; luz = [-L / 2 + 0.25, 2.32, 0]; break;
+    }
+    case 'sonic': {  // secador de botellas por aire: gabinete de turbinas al costado de la línea, dos filtros arriba y cañería a los dos sopladores
+      const vb = S / 2 - 0.35, uc = -0.3, vc = vb - 1.35, hb = 1.5, ur = uc + 0.26, uh = 1.28, y0 = 2.55, R = 0.095;
+      [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([a, b]) => C(0.04, 0.06, M.dark, uc + a * 0.42, 0, vc + b * 0.42, 14));
+      B(1, hb - 0.1, 1, M.white, uc, 0.06, vc); B(1.012, 0.04, 1.012, M.steel, uc, hb - 0.04, vc); B(1.006, 0.05, 1.006, M.trim, uc, 0.06, vc);
+      [-1, 1].forEach(b => { B(0.01, hb - 0.24, 0.006, M.dark, uc, 0.16, vc + b * 0.501); [-0.06, 0.06].forEach(q => B(0.022, 0.14, 0.03, M.dark, uc + q, 0.78, vc + b * 0.51)); });
+      [-1, 1].forEach(a => { for (let i = 0; i < 9; i++) B(0.012, 0.018, 0.62, M.dark, uc + a * 0.502, 0.32 + i * 0.045, vc); });
+      B(0.2, 0.15, 0.02, M.screen, uc - 0.26, 1.18, vc + 0.505); Cv(0.026, 0.03, M.red, uc - 0.34, 1.08, vc + 0.515, 14); Cv(0.016, 0.02, M.blue, uc - 0.26, 1.08, vc + 0.51, 12);
+      // filtros plisados
+      [-0.24, 0.24].forEach(q => {
+        const f = new T.CylinderGeometry(0.19, 0.19, 0.44, 88, 1, true), P = f.attributes.position; for (let i = 0; i < P.count; i++) if (i % 89 % 2) { P.setX(i, P.getX(i) * 0.9); P.setZ(i, P.getZ(i) * 0.9); } f.computeVertexNormals();
+        add(f, M.steel, uc - 0.24, hb + 0.27, vc + q); C(0.2, 0.05, M.steel, uc - 0.24, hb, vc + q, 32); C(0.2, 0.035, M.dark, uc - 0.24, hb + 0.49, vc + q, 32); C(0.03, 0.03, M.steel, uc - 0.24, hb + 0.52, vc + q, 12);
+      });
+      // salidas de las dos turbinas, que se juntan en el caño que cruza por arriba de la línea
+      const va1 = vc + 0.24, vb1 = vc - 0.24, abraz = (p, q) => { barra(p, q, R + 0.012, R + 0.012, M.dark, 24); };
+      [va1, vb1].forEach(v => C(0.13, 0.03, M.steel, ur, hb, v, 28));
+      tubo([[ur, hb, va1], [ur, y0, va1], [uh, y0, vb], [uh, 1.98, vb]], R, M.steel, { rc: 0.26, n: 72, seg: 22 });
+      tubo([[ur, hb, vb1], [ur, hb + 0.46, vb1], [ur, hb + 0.46, va1]], R, M.steel, { rc: 0.2, n: 26, seg: 22 });
+      [hb + 0.14, hb + 0.62].forEach(y => abraz([ur, y, va1], [ur, y + 0.04, va1])); abraz([ur, hb + 0.14, vb1], [ur, hb + 0.18, vb1]);
+      const px = k => [ur + (uh - ur) * k, y0, va1 + (vb - va1) * k]; [[0.2, 0.225], [0.5, 0.525], [0.8, 0.825]].forEach(([a, b]) => abraz(px(a), px(b)));
+      abraz([uh, 2.24, vb], [uh, 2.2, vb]); abraz([uh, 2.02, vb], [uh, 1.98, vb]);
+      barra([uh, 1.98, vb], [uh, 1.84, vb], R, 0.13, M.steel, 24);
+      // sopladores: uno de cada lado de las botellas, bajando a lo largo de la línea
+      const u1 = uh + 0.02, u2 = -1.35, ya = 1.27, yb = 1.02;
+      [-1, 1].forEach(s => {
+        const v = vb + s * 0.175;
+        tubo([[uh, 1.86, vb + s * 0.055], [uh + 0.02, 1.74, vb + s * 0.12], [uh + 0.17, 1.6, vb + s * 0.24], [uh + 0.31, 1.43, vb + s * 0.25], [uh + 0.25, 1.3, vb + s * 0.2], [u1, ya, v]], 0.066, M.panel, { suave: true, onda: 0.0075, n: 104, seg: 14 });
+        barra([u1 + 0.05, ya + 0.004, v], [u1 - 0.03, ya - 0.008, v], 0.082, 0.082, M.dark, 22);
+        barra([u1, ya, v], [u2, yb, v], 0.074, 0.056, M.steel, 26); barra([u2, yb, v], [u2 - 0.02, yb - 0.002, v], 0.06, 0.06, M.dark, 22);
+        barra([u1 - 0.12, ya - 0.05, v - s * 0.062], [u2 + 0.05, yb - 0.04, v - s * 0.046], 0.013, 0.011, M.dark, 8);   // ranura de aire
+        const a = Math.atan2(ya - yb, u1 - u2), cx = v + s * 0.066; tilt(0.44, 0.075, 0.008, M.red, 0.1, ya - (u1 - 0.1) * Math.tan(a), cx, a); tilt(0.38, 0.03, 0.01, M.white, 0.13, ya - (u1 - 0.13) * Math.tan(a), cx, a);
+        [0.85, -0.95].forEach(u => { const vp = vb + s * 0.32, y = ya - (u1 - u) * Math.tan(a); C(0.018, y + 0.14, M.steel, u, 0, vp, 12); C(0.05, 0.02, M.dark, u, 0, vp, 16); Cv(0.013, 0.14, M.steel, u, y, vb + s * 0.25, 10); B(0.05, 0.06, 0.05, M.red, u, y - 0.03, vp); });
+      });
+      C(0.028, y0 - 0.1, M.steel, uh, 0, vb + 0.32, 14); C(0.07, 0.025, M.dark, uh, 0, vb + 0.32, 18); Cv(0.02, 0.32, M.steel, uh, y0 - 0.14, vb + 0.16, 12);   // soporte del caño
+      top = 2.65; luz = [uc + 0.38, hb, vc - 0.4]; break;
+    }
+    case 'magazin': {   // magazín de palets: pila de palets vacíos entre cuatro guías
+      [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([a, b]) => { B(0.08, 2.3, 0.08, M.trim, a * (w / 2 - 0.04), 0, b * (d / 2 - 0.04)); });
+      [-1, 1].forEach(a => { B(L, 0.06, 0.06, M.trim, 0, 2.24, a * (S / 2 - 0.04)); B(0.06, 0.06, S, M.trim, a * (L / 2 - 0.04), 2.24, 0); B(L * 0.94, 0.12, 0.05, M.steel, 0, 0.2, a * S * 0.33); });
+      rollers(L * 0.94, S * 0.6, 0.29, 0, 0, 0.14); palets(Array.from({ length: 10 }, (_, i) => [0, 0.32 + i * 0.145, 0]), 0);
       top = 2.3; break;
     }
     case 'rodillos': {
+      if (op.palet != null) {   // mesa de palets: baja, para pasar por debajo de la cinta de cajas
+        patas(L, S, 0.2); [-1, 1].forEach(b => B(L, 0.14, 0.05, M.steel, 0, 0.18, b * (S / 2 - 0.03))); rollers(L, S * 0.9, 0.29, 0, 0, 0.14);
+        filaMov(L - 1.1, 0.32, -(L - 1.1) / 2, [0], 'palet', 1.5, 0.12, { capas: op.palet }); top = 0.5; break;
+      }
       patas(L, S, 0.36); [-1, 1].forEach(b => B(L, 0.12, 0.05, M.steel, 0, 0.36, b * (S / 2 - 0.03)));
       rollers(L, S * 0.9, 0.45, 0, 0, 0.12);
       filaMov(L, 0.48, -L / 2, [0], 'caja', 1.0, 0.3, { dim: [0.5, Math.min(0.4, S * 0.8), 0.32] });
       top = 0.8; break;
     }
-    case 'giratoria': {   // mesa giratoria: gira la caja 90° y la pasa
-      C(S * 0.48, 0.3, M.steel);
+    case 'giratoria': {   // mesa giratoria: gira el palet 90° y lo pasa
+      C(S * 0.48, 0.16, M.steel);
       anim.push({ k: 'paso', o: grupo(0, 0, () => {
-        C(S * 0.46, 0.06, M.body, 0, 0.3);
-        rollers(S * 0.7, S * 0.7, 0.42, 0, 0, S * 0.09);
-        [-1, 1].forEach(b => B(S * 0.8, 0.1, 0.05, M.trim, 0, 0.36, b * S * 0.38));
-        cajas(1, 1, 1, 0.5, 0.4, 0.32, 0, 0.45, 0);
-      }), per: 3.5 });
-      top = 0.8; break;
+        C(S * 0.46, 0.05, M.body, 0, 0.16); rollers(S * 0.7, S * 0.7, 0.26, 0, 0, S * 0.09);
+        [-1, 1].forEach(b => B(S * 0.8, 0.08, 0.05, M.trim, 0, 0.2, b * S * 0.38)); palets([[0, 0.29, 0]], 0);
+      }), per: 5 });
+      top = 0.6; break;
     }
     case 'envolvedora': {  // plato giratorio con el palet que se arma camada por camada, mástil con el carro del film
       const u0 = -L * 0.12, um = L / 2 - 0.18;
@@ -1525,9 +1674,9 @@ function p3Brillos() {
   for (const o of [...S.maq.values(), ...S.cintas]) { const z = o.bz; if (!z || z.on < 0 || o.tenue || !z.b.visible) continue; o.g.updateMatrixWorld(); v.set(z.x, z.luzY(z.on), z.z).applyMatrix4(o.g.matrixWorld); pos.push(v.x, v.y, v.z); col.push(z.cc.r, z.cc.g, z.cc.b); }
   const g = S.brillos.geometry; g.dispose(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); S.brillos.visible = pos.length > 0;
 }
-function p3Maquina(e, [tipo, w, d]) {
+function p3Maquina(e, [tipo, w, d, op]) {
   const T = P3.T, g = new T.Group(), meshes = [], id = String(e.equipo_sap), M = P3.M, mat = p3MatPieza();
-  const top = p3Forma(tipo, w, d, M, g, meshes), luz = g.userData.p3Luz;
+  const top = p3Forma(tipo, w, d, M, g, meshes, 0, 0, op), luz = g.userData.p3Luz;
   const h = P3_HORNOS[id]; if (h) p3Forma('horno', h[2], h[3], M, g, meshes, h[0], -h[1]);
   p3Fusionar(g, meshes, mat);
   // semáforo: halo en el piso + baliza de torre sobre el equipo
@@ -1643,7 +1792,7 @@ function p3FlujoCuadro(fl, t) {
   for (const k of K) { P[k].count = cnt[k]; P[k].instanceMatrix.needsUpdate = true; }
 }
 // Cinta de botellas (tramos en coordenadas del plano): bandas, bastidor, guías y las botellas que la recorren.
-function p3CintaForma(polys) {
+function p3CintaForma(polys, cajas) {
   const S = P3, T = S.T, g = new T.Group(), M = S.M, meshes = [], mat = p3MatPieza(), bandas = [];
   for (const path of polys) for (let i = 0; i < path.length - 1; i++) {
     const [x1, y1] = path[i], [x2, y2] = path[i + 1], len = Math.hypot(x2 - x1, y2 - y1); if (len < 0.05) continue;
@@ -1660,13 +1809,100 @@ function p3CintaForma(polys) {
     }
     if (len > 2.5) { const lx = len / 2 - 0.35; pon(new T.BoxGeometry(0.18, 0.16, 0.12), M.blue, lx, 0.66, 0.2); const mo = pon(new T.CylinderGeometry(0.06, 0.06, 0.2, 16), M.blue, lx - 0.19, 0.66, 0.2); mo.rotation.set(0, ang, Math.PI / 2, 'YXZ'); }   // motorreductor
   }
-  const fl = p3FlujoNuevo(g, polys, mat);
+  if (cajas) p3CintaCajas(g, cajas);
+  const fl = p3FlujoNuevo(g, polys, mat), flc = cajas ? p3FlujoCajas(g, cajas, mat) : null;
   // la tablilla lleva la distancia recorrida, así avanza junto con las botellas
   const bg = bandas.map(({ o, co, sn, cx, cz }) => { o.updateMatrix(); const q = p3Unir([{ geo: o.geometry, rol: 'banda', m: o.matrix }]), [s0] = fl.ruta.cerca(cx, cz), d = fl.ruta.en(s0), sg = d[2] * co - d[3] * sn < 0 ? -1 : 1, C = q.attributes.cara; for (let i = 8; i < 12; i++) C.setX(i, s0 + sg * C.getX(i)); g.remove(o); o.geometry.dispose(); return q; });
   p3Fusionar(g, meshes, mat);
   const tot = bg.length === 1 ? bg[0] : p3Pegar(bg), bm = new T.Mesh(tot, mat); bm.receiveShadow = true; bm.castShadow = true; bm.userData.p3m = mat; g.add(bm); meshes.push(bm);
   const a = fl.ruta.en(fl.ruta.tot * 0.35);
-  return { g, meshes, mat, fl, ancla: [a[0], a[1]] };
+  return { g, meshes, mat, fl, flc, ancla: [a[0], a[1]] };
+}
+// ── cinta de cajas ──
+// Recorrido con altura: [x, z, y, dx, dz, adentro] a s metros del comienzo.
+function p3RutaCajas(pts) {
+  const seg = []; let tot = 0;
+  for (let i = 0; i < pts.length - 1; i++) { const [x1, y1, h1, ad] = pts[i], [x2, y2, h2] = pts[i + 1], l = Math.hypot(x2 - x1, y2 - y1); if (l < 1e-6) continue; seg.push({ x1, z1: -y1, h1, dh: (h2 - h1) / l, dx: (x2 - x1) / l, dz: -(y2 - y1) / l, s0: tot, l, ad: !!ad }); tot += l; }
+  const en = s => { let q = seg[seg.length - 1]; for (const g of seg) if (s < g.s0 + g.l) { q = g; break; } const d = s - q.s0; return [q.x1 + q.dx * d, q.z1 + q.dz * d, q.h1 + q.dh * d, q.dx, q.dz, q.ad]; };
+  const cerca = (x, z) => { let bs = 0, bd = Infinity; for (const g of seg) { const t = Math.max(0, Math.min(g.l, (x - g.x1) * g.dx + (z - g.z1) * g.dz)), dd = Math.hypot(x - g.x1 - g.dx * t, z - g.z1 - g.dz * t); if (dd < bd) { bd = dd; bs = g.s0 + t; } } return [bs, bd]; };
+  return { seg, tot, en, cerca };
+}
+// Transporte de rodillos: largueros y baranda que siguen la curva, rodillos, patas y un motorreductor por tramo.
+function p3CintaCajas(g, pts) {
+  const T = P3.T, M = P3.M, R = p3RutaCajas(pts), A = 0.2, Y = new T.Vector3(0, 1, 0), X = new T.Vector3(1, 0, 0);
+  const caja = (a, b, alto, esp, y, m) => { const d = b.clone().sub(a), l = d.length(); if (l < 0.004) return; const q = new T.Mesh(new T.BoxGeometry(l + 0.012, alto, esp), m); q.position.copy(a).addScaledVector(d, 0.5); q.position.y += y; q.quaternion.setFromEuler(new T.Euler(0, Math.atan2(-d.z, d.x), Math.asin(d.y / l), 'YXZ')); g.add(q); };
+  const poste = (x, z, h) => { const q = new T.Mesh(new T.BoxGeometry(0.04, h, 0.04), M.steel); q.position.set(x, h / 2, z); g.add(q); const f = new T.Mesh(new T.CylinderGeometry(0.035, 0.045, 0.02, 12), M.dark); f.position.set(x, 0.01, z); g.add(f); };
+  // tramos seguidos con cinta a la vista
+  const tr = []; for (const q of R.seg) { if (q.ad) { tr.push(null); continue; } if (!tr.length || !tr[tr.length - 1]) tr.push([]); tr[tr.length - 1].push(q); }
+  const rod = [];
+  for (const t of tr.filter(Boolean)) {
+    const V = t.map(q => [q.x1, q.h1, q.z1]).concat([[t[t.length - 1].x1 + t[t.length - 1].dx * t[t.length - 1].l, t[t.length - 1].h1 + t[t.length - 1].dh * t[t.length - 1].l, t[t.length - 1].z1 + t[t.length - 1].dz * t[t.length - 1].l]]);
+    const lado = sd => V.map(([x, y, z], i) => { const a = t[Math.max(0, i - 1)], b = t[Math.min(t.length - 1, i)], nx = -(a.dz + b.dz) / 2, nz = (a.dx + b.dx) / 2, k = sd * A / Math.max(0.3, nx * nx + nz * nz); return new T.Vector3(x + nx * k, y, z + nz * k); });
+    [-1, 1].forEach(sd => { const p = lado(sd); for (let i = 0; i < p.length - 1; i++) { caja(p[i], p[i + 1], 0.09, 0.022, -0.055, M.steel); caja(p[i], p[i + 1], 0.022, 0.014, 0.1, M.trim); } });
+    const s0 = t[0].s0, s1 = t[t.length - 1].s0 + t[t.length - 1].l, n = Math.max(2, Math.round((s1 - s0) / 0.11));
+    for (let i = 0; i < n; i++) { const s = s0 + (i + 0.5) * (s1 - s0) / n; rod.push([s, R.en(s)]); }
+    const np = Math.max(2, Math.round((s1 - s0) / 1.7) + 1);
+    for (let i = 0; i < np; i++) {
+      const s = s0 + 0.12 + i * (s1 - s0 - 0.24) / (np - 1), [x, z, h, dx, dz] = R.en(s);
+      [-1, 1].forEach(sd => { const px = x - dz * sd * A, pz = z + dx * sd * A; poste(px, pz, h - 0.06); caja(new T.Vector3(px, h, pz), new T.Vector3(px + dx * 0.02, h, pz + dz * 0.02), 0.13, 0.012, 0.045, M.steel); });
+      if (h > 0.5) caja(new T.Vector3(x - dz * A, 0.2, z + dx * A), new T.Vector3(x + dz * A, 0.2, z - dx * A), 0.03, 0.03, 0, M.steel);
+    }
+    if (s1 - s0 > 2) { const [x, z, h, dx, dz] = R.en(s1 - 0.5), a = new T.Vector3(x - dz * 0.31, h - 0.1, z + dx * 0.31), b = a.clone().add(new T.Vector3(dx * 0.2, 0, dz * 0.2)); caja(a, b, 0.13, 0.12, 0, M.blue); const m = new T.Mesh(new T.CylinderGeometry(0.055, 0.055, 0.18, 14), M.blue); m.position.copy(a).add(new T.Vector3(-dx * 0.09, 0, -dz * 0.09)); m.quaternion.setFromUnitVectors(Y, new T.Vector3(dx, 0, dz)); g.add(m); }
+  }
+  const im = new T.InstancedMesh(new T.CylinderGeometry(0.024, 0.024, 2 * A - 0.03, 8), M.steel, rod.length), o = new T.Object3D();
+  rod.forEach(([, [x, z, h, dx, dz]], i) => { o.position.set(x, h - 0.024, z); o.quaternion.setFromUnitVectors(Y, new T.Vector3(-dz, 0, dx)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+  g.add(im);
+}
+// La caja en cada etapa: abierta y vacía, con las botellas, con el separador puesto y cerrada con su cinta.
+const P3_CAJA = [0.42, 0.32, 0.3], P3_CAJA_K = ['vacia', 'llena', 'separada', 'cerrada'];
+function p3GeoCaja(k) {
+  const S = P3, T = S.T; S._caj = S._caj || {}; if (S._caj[k]) return S._caj[k];
+  const [l, a, h] = P3_CAJA, pz = [], e = 0.004, m = (x, y, z, rx = 0, rz = 0) => new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, 0, rz)).setPosition(x, y, z), P = (lx, ly, lz, rol, x, y, z, rx, rz) => pz.push({ geo: new T.BoxGeometry(lx, ly, lz), rol, m: m(x, y, z, rx, rz) });
+  if (k === 'cerrada') {
+    P(l, h, a, 'caja', 0, h / 2, 0); P(l + 0.002, 0.002, 0.05, 'tape', 0, h + 0.001, 0); [-1, 1].forEach(s => P(0.002, 0.07, 0.05, 'tape', s * (l / 2 + 0.001), h - 0.035, 0));
+  } else {
+    [-1, 1].forEach(s => { P(l, h, e, 'caja', 0, h / 2, s * (a / 2 - e / 2)); P(l - 0.01, h - 0.004, e, 'card', 0, h / 2, s * (a / 2 - e * 1.5)); P(e, h, a, 'caja', s * (l / 2 - e / 2), h / 2, 0); P(e, h - 0.004, a - 0.01, 'card', s * (l / 2 - e * 1.5), h / 2, 0); });
+    P(l - 0.01, e, a - 0.01, 'card', 0, e / 2, 0);
+    const f = a / 2, q = 0.22;   // solapas abiertas, apenas caídas
+    [-1, 1].forEach(s => { P(l - 0.006, e, f, 'card', 0, h - Math.sin(q) * f / 2, s * (a / 2 + Math.cos(q) * f / 2), s * q, 0); P(f, e, a - 0.006, 'card', s * (l / 2 + Math.cos(q) * f / 2), h - Math.sin(q) * f / 2, 0, 0, -s * q); });
+    if (k !== 'vacia') {
+      P(l - 0.02, 0.004, a - 0.02, 'dark', 0, 0.13, 0);
+      for (let i = -1; i <= 1; i++) for (const j of [-1, 1]) { const x = i * l * 0.31, z = j * a * 0.235; pz.push({ geo: new T.CylinderGeometry(0.018, 0.04, 0.08, 12), rol: 'vino', m: m(x, 0.17, z) }, { geo: new T.CylinderGeometry(0.0175, 0.0175, 0.075, 12), rol: 'caps', m: m(x, 0.245, z) }); }
+    }
+    if (k === 'separada') { P(l - 0.02, 0.2, 0.004, 'card', 0, 0.17, 0); [-1, 1].forEach(s => P(0.004, 0.2, a - 0.02, 'card', s * l * 0.155, 0.17, 0)); }
+  }
+  const g = p3Unir(pz); g.userData.shared = true; pz.forEach(p => p.geo.dispose()); return S._caj[k] = g;
+}
+function p3FlujoCajas(g, pts, mat) {
+  const T = P3.T, ruta = p3RutaCajas(pts), sp = 0.92, n = Math.ceil(ruta.tot / sp), partes = P3_CAJA_K.map(k => { const im = new T.InstancedMesh(p3GeoCaja(k), mat, n); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.userData = { p3m: mat, anim: true }; g.add(im); return im; });
+  return { ruta, sp, n, partes, cambios: [], o: new T.Object3D() };
+}
+// En qué punto cambia la caja: al pasar por la encajonadora, la insertadora y la cerradora de la línea.
+function p3CajasOrientar(fl, maq) {
+  fl.cambios = [];
+  ['encajonadora', 'insertadora', 'cerradora'].forEach((t, i) => maq.filter(m => m.tipo === t).forEach(m => { const [s, d] = fl.ruta.cerca(m.g.position.x, m.g.position.z); if (d < Math.max(m.w, m.d) / 2) fl.cambios.push([s, i + 1]); }));
+}
+function p3CajasCuadro(fl, t) {
+  const R = fl.ruta, o = fl.o, per = fl.n * fl.sp, cnt = [0, 0, 0, 0];
+  o.rotation.order = 'YXZ';
+  for (let i = 0; i < fl.n; i++) {
+    const s = (i * fl.sp + t * 0.25) % per; if (s >= R.tot) continue;
+    let e = 0; for (const [sc, k] of fl.cambios) if (s > sc && k > e) e = k;
+    const a = R.en(Math.max(0, s - 0.17)), b = R.en(Math.min(R.tot, s + 0.17)), dx = b[0] - a[0], dz = b[1] - a[1], q = R.en(s);   // apoya en dos puntos: gira de a poco en la curva
+    o.position.set((a[0] + b[0]) / 4 + q[0] / 2, Math.max(q[2], (a[2] + b[2]) / 2) + 0.002, (a[1] + b[1]) / 4 + q[1] / 2);
+    o.rotation.set(0, Math.atan2(-dz, dx), Math.atan2(b[2] - a[2], Math.hypot(dx, dz))); o.scale.setScalar(Math.max(0.001, Math.min(1, s / 0.15, (R.tot - s) / 0.15))); o.updateMatrix();
+    fl.partes[e].setMatrixAt(cnt[e]++, o.matrix);
+  }
+  fl.partes.forEach((im, k) => { im.count = cnt[k]; im.instanceMatrix.needsUpdate = true; });
+}
+// Palet de 1,2 × 1 m (el lado largo sobre el eje de la mesa) con `capas` camadas de 9 cajas.
+function p3GeoPalet(capas, girado) {
+  const S = P3, T = S.T, k = capas + (girado ? 'z' : 'x'); S._pal = S._pal || {}; if (S._pal[k]) return S._pal[k];
+  const pz = [], G = new T.Matrix4().makeRotationY(girado ? Math.PI / 2 : 0), P = (w, h, d, rol, x, y, z) => pz.push({ geo: new T.BoxGeometry(w, h, d), rol, m: G.clone().multiply(new T.Matrix4().makeTranslation(x, y, z)) });
+  for (let i = 0; i < 7; i++) P(0.13, 0.02, 1.0, 'wood', -0.535 + i * 0.1783, 0.13, 0);
+  for (const z of [-0.45, 0, 0.45]) { P(1.2, 0.02, 0.1, 'wood', 0, 0.11, z); P(1.2, 0.02, 0.1, 'wood', 0, 0.01, z); for (const x of [-0.54, 0, 0.54]) P(0.12, 0.08, 0.1, 'wood', x, 0.06, z); }
+  for (let c = 0; c < capas; c++) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) P(0.375, 0.267, 0.317, 'caja', i * 0.39, 0.28 + c * 0.28, j * 0.33);
+  const g = p3Unir(pz); g.userData.shared = true; pz.forEach(p => p.geo.dispose()); return S._pal[k] = g;
 }
 // Pega geometrías que ya tienen rol y cara.
 function p3Pegar(gs) {
@@ -1684,13 +1920,14 @@ function p3PaletCargar(P, n, f, film) {
 }
 // Ciclo de la envolvedora (c = segundo del ciclo): arma el palet, lo envuelve y espera; a los 31 s se lo lleva el autoelevador.
 function p3Envolver(a, c) {
-  let n = 36, f = null, film = 0, ang = 0, carro = 0, vis = true;
-  if (c < 17.5) { const k = c / 0.48; n = Math.min(36, Math.floor(k)); f = n < 36 ? k - n : null; }
+  let n = 36, f = null, film = 0, ang = 0, carro = 0, vis = true, q0 = 0;
+  if (a.entra && (c < 17.5 || c >= 32)) { vis = c < 17.5 || c > 38; q0 = c > 38 ? 1.7 * (1 - p3Suave((c - 38) / 6)) : 0; }   // llega armado por la mesa de rodillos
+  else if (c < 17.5) { const k = c / 0.48; n = Math.min(36, Math.floor(k)); f = n < 36 ? k - n : null; }
   else if (c < 27) { const q = (c - 18) / 9; if (q > 0) { ang = Math.PI * 6 * p3Suave(q); carro = 1.15 * (q < 0.5 ? p3Suave(q * 2) : p3Suave((1 - q) * 2)); film = Math.min(1, q * 2.1); } }
   else if (c < 31) film = 1;
   else if (c < 32) vis = false;
   else n = 0;
-  a.plato.rotation.y = ang; a.carro.position.y = carro; a.pal.g.visible = vis;
+  a.plato.rotation.y = ang; a.carro.position.y = carro; a.pal.g.visible = vis; a.pal.g.position.x = a.entra ? a.entra[0] * q0 : 0; a.pal.g.position.z = a.entra ? a.entra[1] * q0 : 0;
   if (vis) p3PaletCargar(a.pal, n, f, film);
 }
 // Mueve las piezas de un equipo en el segundo t. mc.dir: sentido de la línea sobre el eje largo del equipo.
@@ -1751,10 +1988,10 @@ function p3RutaDe(cad, juntas) {
   return { seg, tot, en, cerca, invertir: () => p3RutaDe(cad.slice().reverse(), new Set([...juntas].map(j => cad.length - 2 - j))) };
 }
 // Orden del proceso, cómo sale la botella de cada equipo y qué equipos muestran sus propias botellas.
-const P3_ETAPA = { despal: 0, despal3: 0, enjuagadora: 1, inertizadora: 1.5, llenadora: 2, tapadora: 3, roscadora: 3, tolva: 3, tunel: 4, capsuladora: 5, capsuladora1: 5, etiquetadora: 6, codificador: 7, encajonadora: 8 };
+const P3_ETAPA = { despal: 0, despal3: 0, enjuagadora: 1, inertizadora: 1.5, llenadora: 2, tapadora: 3, roscadora: 3, tolva: 3, tunel: 4, sonic: 4, capsuladora: 5, capsuladora1: 5, etiquetadora: 6, codificador: 7, encajonadora: 8 };
 const P3_SALE = { llenadora: 1, tapadora: 2, roscadora: 2, capsuladora: 2, capsuladora1: 2, etiquetadora: 3 };   // 0 vacía · 1 llena · 2 tapada · 3 etiquetada
 const P3_TAPA = new Set(['enjuagadora', 'inertizadora', 'llenadora', 'tapadora', 'roscadora', 'rotativa', 'capsuladora', 'capsuladora1', 'etiquetadora', 'tunel', 'encajonadora', 'despal', 'despal3']);
-const P3_FIJO = new Set(['despal', 'despal3', 'armadora', 'envolvedora']);
+const P3_FIJO = new Set(['despal', 'despal3', 'armadora', 'armadora2', 'insertadora', 'envolvedora']);
 const P3_CAJAS = new Set(['cerradora', 'etiqcaja', 'rodillos', 'giratoria', 'magazin']);
 const p3EjeMundo = m => { const [ux, uz] = m.ejeU || [1, 0], r = m.g.rotation.y, c = Math.cos(r), s = Math.sin(r); return [ux * c + uz * s, -ux * s + uz * c]; };
 function p3Dentro(m, x, z, marg = 0) { const X = x - m.g.position.x, Z = z - m.g.position.z, r = m.g.rotation.y, c = Math.cos(r), s = Math.sin(r); return Math.abs(X * c - Z * s) < m.w / 2 + marg && Math.abs(X * s + Z * c) < m.d / 2 + marg; }
@@ -1849,7 +2086,7 @@ function p3AutoNuevo(mc, escena) {
 }
 function p3Cinta(id) {
   const e = IX.eq[id]; if (!e) return null;
-  const S = P3, c = p3CintaForma(P3_CINTAS[id]), p0 = P3_CINTAS[id][0], [bx, by] = p0[Math.min(1, p0.length - 1)];
+  const S = P3, c = p3CintaForma(P3_CINTAS[id], P3_CINTA_CAJAS[id]), p0 = P3_CINTAS[id][0], [bx, by] = p0[Math.min(1, p0.length - 1)];
   const bz = p3Baliza(c.g, c.meshes, bx, 0.88, -by, c.mat);
   c.meshes.forEach(m => m.userData.eqId = id);
   S.scene.add(c.g);
@@ -1866,7 +2103,7 @@ function p3MarchaCuadro(t) {
   const S = P3;
   S.uni.uAv.value = (t * 0.45) % 0.762;   // las tablillas avanzan con las botellas
   for (const m of S.maq.values()) { if (m.auto) p3AutoCuadro(m.auto, t); p3AnimMaquina(m, t); }
-  for (const b of S.cintas) if (b.fl) p3FlujoCuadro(b.fl, t);
+  for (const b of S.cintas) { if (b.fl) p3FlujoCuadro(b.fl, t); if (b.flc) p3CajasCuadro(b.flc, t); }
 }
 // Atenúa un equipo que no es de la línea elegida (o lo devuelve a su aspecto).
 function p3Tenue(obj, on) {
@@ -1949,7 +2186,7 @@ function p3LugaresEspera(sinPos, colocados) {
 // Reconcilia la escena con D.equipos: altas, bajas, cambios de modelo y posiciones.
 function p3Sincronizar() {
   const S = P3; if (!S) return;
-  const propios = D.equipos.filter(e => !P3_CINTAS[String(e.equipo_sap)]);
+  const propios = p3Eqs().filter(e => !P3_CINTAS[String(e.equipo_sap)]);
   const colocados = [], sinPos = [];
   propios.forEach(e => { const p = p3Pos(e); if (p) colocados.push(p); else sinPos.push(e); });
   const espera = p3LugaresEspera(sinPos, colocados), vistos = new Set();
@@ -1979,11 +2216,15 @@ function p3Flujo() {
   maq.forEach(m => m.dir = 1);
   for (const b of S.cintas) {
     const lin = eqLinea(b.e), mism = ubic.filter(m => eqLinea(m.e) === lin);
-    p3FlujoOrientar(b.fl, mism);
+    p3FlujoOrientar(b.fl, mism); if (b.flc) p3CajasOrientar(b.flc, mism);
     const env = mism.find(m => m.tipo === 'envolvedora'), enc = mism.find(m => m.tipo === 'encajonadora');
+    if (env) {   // ¿le llega el palet por una mesa de rodillos? hacia dónde queda, en los ejes de la estrichadora
+      const a = env.anim.find(q => q.k === 'env'), [mx, mz] = [env.g.position.x, env.g.position.z], me = mism.find(m => m.tipo === 'rodillos' && Math.hypot(m.g.position.x - mx, m.g.position.z - mz) < Math.max(m.w, m.d) / 2 + 2.2);
+      if (a) { a.entra = null; if (me) { const dx = me.g.position.x - mx, dz = me.g.position.z - mz, l = Math.hypot(dx, dz) || 1, r = env.g.rotation.y, c = Math.cos(r), s = Math.sin(r); a.entra = [(dx * c - dz * s) / l, (dx * s + dz * c) / l]; } }
+    }
     mism.forEach(m => { if (P3_CAJAS.has(m.tipo) && (env || enc)) p3Hacia(m, env || enc, !env); });
   }
-  const O = p3Obstaculos(maq, S.cintas.map(b => P3_CINTAS[b.id]), S.plano.estructura, [-2, -56, 58, 2]);
+  const O = p3Obstaculos(maq, S.cintas.map(b => P3_CINTAS[b.id].concat(p3TramosCajas(b.id))), S.plano.estructura, [-2, -56, 58, 2]);
   maq.filter(m => m.tipo === 'envolvedora').forEach(m => { if (!m.auto) m.auto = p3AutoNuevo(m, S.scene); if (m.sinUbicar) m.auto.ok = false; else p3AutoRuta(m.auto, O); });
   p3MarchaCuadro(S.reloj);
   p3Brillos(); S.contacto.sucio = S.dirty = S.sombra = true;
@@ -2238,7 +2479,7 @@ function p3Punteros() {
     abajo = [ev.clientX, ev.clientY];
     if (!p3.editar || ev.button > 0) return;
     const id = p3Tocar(ev), mc = id && S.maq.get(id), hit = new T.Vector3();
-    if (!mc || !S.ray.ray.intersectPlane(S.piso, hit)) return;
+    if (!mc || mc.e._plano || !S.ray.ray.intersectPlane(S.piso, hit)) return;
     arrastre = { mc, off: hit.sub(mc.g.position), movio: false }; S.arrastra = true;
     S.controls.enabled = false; el.setPointerCapture(ev.pointerId); el.style.cursor = 'grabbing';
     p3Elegir(id);
@@ -2293,7 +2534,7 @@ function p3BarraEdicion() {
   if (!el) return;
   el.hidden = !p3.editar;
   if (!p3.editar) return;
-  const eSel = p3.sel && !P3_CINTAS[p3.sel] && IX.eq[p3.sel];   // las cintas no se mueven
+  const eSel = p3.sel && !P3_CINTAS[p3.sel] && !(IX.eq[p3.sel] || {})._plano && IX.eq[p3.sel];   // las cintas no se mueven
   el.innerHTML = `<span class="small"><b>Ubicar equipos.</b> Arrastrá cada equipo a su lugar${eSel ? `. Elegido: <b>${esc(cap(sinF(eSel.nombre)))}</b>` : '; elegí uno para girarlo'}.</span>
     <span class="row"><button class="btn sm" id="p3R90" ${eSel ? '' : 'disabled'}>Girar 90°</button><button class="btn sm" id="p3R15" ${eSel ? '' : 'disabled'}>Girar 15°</button>
     <button class="btn sm" id="p3Desc" ${n ? '' : 'disabled'}>Descartar</button><button class="btn sm primary" id="p3Save" ${n ? '' : 'disabled'}>Guardar ubicación${n ? ` (${n})` : ''}</button></span>`;
@@ -2380,17 +2621,17 @@ function p2Base(c, N) {
 function p2Aplicar() {
   const S = P2; if (!S || !D) return;
   if (p3.sel && !IX.eq[p3.sel]) p3.sel = null;
-  const dat = S.dat = p3Datos(), propios = D.equipos.filter(e => !P3_CINTAS[String(e.equipo_sap)]), colocados = [], sinPos = [];
+  const dat = S.dat = p3Datos(), propios = p3Eqs().filter(e => !P3_CINTAS[String(e.equipo_sap)]), colocados = [], sinPos = [];
   propios.forEach(e => { const p = p3Pos(e); if (p) colocados.push(p); else sinPos.push(e); });
   const espera = p3LugaresEspera(sinPos, colocados), rampa = id => p3.capa === 'uso' && dat.uso[id] != null;
-  S.tonos = { bg: p3Css('--s-bg'), foco: p3Css('--focus'), marco: p3Css('--s-frame'), cinta: p3Css('--s-inox2') };
+  S.tonos = { bg: p3Css('--s-bg'), foco: p3Css('--focus'), marco: p3Css('--s-frame'), cinta: p3Css('--s-inox2'), carton: p3Css('--s-card') };
   S.eqs = propios.map(e => {
-    const id = String(e.equipo_sap), [, w, d] = p3Modelo(e), g = p3Pos(e), pos = g || espera.get(id), color = p3ColorCss(id, dat);
-    return { id, e, w, d, x: pos.x, y: pos.y, rot: pos.rot || 0, horno: P3_HORNOS[id], sinUbicar: !g || p3EnEspera(g), color, relleno: p3Alfa(color, rampa(id) ? 0.9 : 0.38) };
+    const id = String(e.equipo_sap), [tipo, w, d] = p3Modelo(e), g = p3Pos(e), pos = g || espera.get(id), color = p3ColorCss(id, dat);
+    return { id, e, w, d, partes: P3_PARTES[tipo], x: pos.x, y: pos.y, rot: pos.rot || 0, horno: P3_HORNOS[id], sinUbicar: !g || p3EnEspera(g), color, relleno: p3Alfa(color, rampa(id) ? 0.9 : 0.38) };
   });
   S.cintas = Object.keys(P3_CINTAS).filter(id => IX.eq[id]).map(id => {
     const polys = P3_CINTAS[id], p0 = polys[0], color = p3ColorCss(id, dat);
-    return { id, e: IX.eq[id], polys, ancla: p0[Math.min(1, p0.length - 1)], color, tira: rampa(id) ? color : S.tonos.cinta };
+    return { id, e: IX.eq[id], polys, cajas: p3TramosCajas(id), ancla: p0[Math.min(1, p0.length - 1)], color, tira: rampa(id) ? color : S.tonos.cinta };
   });
   S.etiq.forEach(el => el.remove()); S.etiq.clear();   // se rehacen con el texto de la capa
   if (S.etiq5 && !p3Es5S() && !p3.zsel) { S.etiq5.forEach(el => el.remove()); S.etiq5.clear(); }
@@ -2411,6 +2652,10 @@ function p2Dibujar() {
   c.lineCap = 'round'; c.lineJoin = 'round';
   for (const b of S.cintas) {
     c.globalAlpha = p3Visible(b.e) ? 1 : 0.15;
+    // la de cajas, más ancha y color cartón, por debajo de la de botellas
+    c.beginPath(); for (const p of b.cajas) p.forEach(([x, y], i) => { const [sx, sy] = p2Pant(x, y); if (i) c.lineTo(sx, sy); else c.moveTo(sx, sy); });
+    c.strokeStyle = b.id === p3.sel ? T.foco : T.marco; c.lineWidth = Math.max(4, 0.46 * z) + (b.id === p3.sel ? 3 : 0); c.stroke();
+    c.strokeStyle = b.tira === T.cinta ? T.carton : b.tira; c.lineWidth = Math.max(2, 0.36 * z); c.stroke();
     c.beginPath(); for (const p of b.polys) p.forEach(([x, y], i) => { const [sx, sy] = p2Pant(x, y); if (i) c.lineTo(sx, sy); else c.moveTo(sx, sy); });
     c.strokeStyle = b.id === p3.sel ? T.foco : T.marco; c.lineWidth = Math.max(4, 0.34 * z) + (b.id === p3.sel ? 3 : 0); c.stroke();
     c.strokeStyle = b.tira; c.lineWidth = Math.max(2, 0.26 * z); c.stroke();
@@ -2430,7 +2675,7 @@ function p2Dibujar() {
     const [sx, sy] = p2Pant(o.x, o.y), sel = o.id === p3.sel;
     c.save(); c.globalAlpha = p3Visible(o.e) && si(o.e.activo) ? 1 : 0.15;
     c.translate(sx, sy); c.rotate(o.rot * Math.PI / 180);
-    c.beginPath(); p2Caja(c, 0, 0, o.w, o.d, z); if (o.horno) p2Caja(c, o.horno[0], o.horno[1], o.horno[2], o.horno[3], z);
+    c.beginPath(); if (o.partes) o.partes.forEach(q => p2Caja(c, ...q, z)); else p2Caja(c, 0, 0, o.w, o.d, z); if (o.horno) p2Caja(c, o.horno[0], o.horno[1], o.horno[2], o.horno[3], z);
     c.fillStyle = o.relleno; c.fill();
     if (sel) { c.shadowColor = T.foco; c.shadowBlur = 10; }
     c.lineWidth = sel ? 3 : o.id === p3.hover ? 2.4 : 1.5; c.strokeStyle = sel ? T.foco : o.color; c.stroke();
@@ -2467,7 +2712,7 @@ function p2Tocar(px, py) {
   for (const o of S.eqs) { if (!p3Visible(o.e)) continue; const n = p2Nota(o, x, y, tol); if (n < mejor) { mejor = n; id = o.id; } }
   for (const b of S.cintas) {
     if (!p3Visible(b.e)) continue;
-    const d = Math.min(...b.polys.flatMap(p => p.slice(1).map((q, i) => p2Dist(x, y, p[i], q))));
+    const d = Math.min(...b.polys.concat(b.cajas).flatMap(p => p.slice(1).map((q, i) => p2Dist(x, y, p[i], q))));
     const n = d <= 0.3 ? 0.9 : d <= 0.3 + tol ? 1 + (d - 0.3) / tol : Infinity;
     if (n < mejor) { mejor = n; id = b.id; }
   }
@@ -2501,7 +2746,7 @@ function p2Punteros() {
     if (dedos.size > 2) return;
     const [px, py] = aqui(ev), id = p2Tocar(px, py);
     g = { tipo: 'vista', x0: px, y0: py, movio: false, id };
-    if (p3.editar && id && !P3_CINTAS[id]) {
+    if (p3.editar && id && !P3_CINTAS[id] && !(IX.eq[id] || {})._plano) {
       const o = S.eqs.find(q => q.id === id), [wx, wy] = p2Mundo(px, py);
       Object.assign(g, { tipo: 'equipo', o, dx: wx - o.x, dy: wy - o.y });
       if (p3.sel !== id) p3Elegir(id);
@@ -3054,9 +3299,10 @@ function p3Panel() {
     cuerpo = lub + (o ? `<div class="small">${esc(dat.base)}: ${o.n} tarea${o.n === 1 ? '' : 's'} · ${o.c} cargada${o.c === 1 ? '' : 's'}</div>` : '')
       + (f ? `<div class="small">Fallas · ${esc(q.R.txt)}: ${fmtH(f.h)} en ${f.n} parada${f.n === 1 ? '' : 's'}</div>` : '') + puntos;
   }
-  el.innerHTML = `<div class="row"><span class="chip ${eqLinea(e)}">${eqLinea(e)}</span><b class="tnum">${esc(e.equipo_sap)}</b>${e.codigo_f ? `<span class="muted">${esc(e.codigo_f)}</span>` : ''}<span class="grow"></span>${pill}</div>
+  el.innerHTML = `<div class="row"><span class="chip ${eqLinea(e)}">${eqLinea(e)}</span><b class="tnum">${e._plano ? 'Sin código SAP' : esc(e.equipo_sap)}</b>${e.codigo_f ? `<span class="muted">${esc(e.codigo_f)}</span>` : ''}<span class="grow"></span>${pill}</div>
     <h2>${nombreEq(e)}</h2><div class="sub">${esc(e.sector_nombre || '')}${e.ubicacion_tecnica ? ' · ' + esc(e.ubicacion_tecnica) : ''}</div>
     ${sinUb ? `<div class="warnbox">Todavía no está ubicado en el plano.${D.editor ? ' Con "Ubicar equipos", arrastralo a su lugar y guardá.' : ' Lo ubica un editor con "Ubicar equipos".'}</div>` : ''}
+    ${e._plano ? '<div class="warnbox">Dibujada desde el plano: todavía no está en el maestro de equipos. Para moverla o cargarle lubricación, darla de alta en Mantenimiento → Equipos con este mismo nombre, en L3.</div>' : ''}
     ${cuerpo}
     <div class="row">${!sinUb ? '<button class="btn sm" id="p3Centrar">Centrar</button>' : ''}<button class="btn sm" id="p3Cerrar">Cerrar</button></div>`;
   const bc = $('#p3Centrar'); if (bc) bc.onclick = () => p3Centrar(id);
