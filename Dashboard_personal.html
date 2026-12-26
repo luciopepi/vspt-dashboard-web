@@ -1653,7 +1653,8 @@ function renderIndicadores(){
   if(!yEl.options.length){
     const years=[...new Set(ASIG.map(a=>{const m=String(a.semana).match(/\/(\d{4})/);return m?+m[1]:0;}).filter(Boolean))].sort((a,b)=>b-a);
     yEl.innerHTML = years.map(y=>`<option value="${y}">${y}</option>`).join("");
-    yEl.value = years.includes(2026) ? 2026 : (years[0]||"");
+    const hoy=new Date().getFullYear();
+    yEl.value = years.includes(hoy) ? hoy : (years[0]||"");   // el año actual; si todavía no tiene semanas, el más nuevo
   }
   const year=Number(yEl.value)||new Date().getFullYear();
   const PU=PUESTOS.map(p=>p.toUpperCase());

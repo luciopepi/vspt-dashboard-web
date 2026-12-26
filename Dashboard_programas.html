@@ -437,6 +437,8 @@ const getLinea = r => {
   if (v === '3' || v === 'L3') return 'L3';
   return v;
 };
+// Línea Móvil (LM): no se programa acá ni se le mide OPI. Sus filas se sacan al recibirlas (PLAN y OPINONA).
+const sinLM = filas => (filas || []).filter(r => getLinea(r) !== 'LM');
 
 // Categorías OPINONA
 const CATS = {
@@ -490,13 +492,13 @@ function writeCacheSemana(data) {
 }
 
 function applyPayload(payload) {
-  planData    = payload.plan    || [];
-  opinonaData = payload.opinona || [];
+  planData    = sinLM(payload.plan);
+  opinonaData = sinLM(payload.opinona);
   velNomData  = payload.vel     || [];
   planCargado = true;
   buildFormatoLookup();
   buildVelLookup();
-  setupFilters(false);
+  setupFilters();
   render();
 }
 
@@ -570,7 +572,7 @@ async function fetchFresh(silent) {
   };
   writeCache(payload);
   applyPayload(payload);
-  setStatus(`${payload.plan.length} programas · ${payload.opinona.length} registros OPI`);
+  setStatus(`${planData.length} programas · ${opinonaData.length} registros OPI`);
 }
 
 async function fetchFase2() {
@@ -578,7 +580,7 @@ async function fetchFase2() {
   if (cached) {
     applyPayload(cached.data);
     const ageMin = Math.round((Date.now() - cached.ts) / 60000);
-    setStatus(`${cached.data.plan.length} programas · ${cached.data.opinona.length} registros OPI · cache ${ageMin}m`);
+    setStatus(`${planData.length} programas · ${opinonaData.length} registros OPI · cache ${ageMin}m`);
     if (!cached.fresh) fetchFresh(true).catch(e => console.error('Refresh bg falló:', e));
     return;
   }
@@ -588,11 +590,11 @@ async function fetchFase2() {
 async function fetchFreshSemana(silent) {
   if (!silent) setStatus('Cargando semana actual…');
   const j1 = await pedirJson(API_URL + '?tabla=programa_semana');
-  planData = j1.programa_semana || j1.data || [];
+  planData = sinLM(j1.programa_semana || j1.data);
   writeCacheSemana(planData);
   buildFormatoLookup();
   buildVelLookup();
-  setupFilters(true);
+  setupFilters();
   render();
   setStatus(`Sem ${getISOWeek(new Date())} · ${planData.length} OPs · cargando OPI…`);
 }
@@ -602,10 +604,10 @@ async function loadAll() {
     // ── Fase 1: programa_semana (arranque rápido) ─────────
     const cachedSem = readCacheSemana();
     if (cachedSem) {
-      planData = cachedSem.data || [];
+      planData = sinLM(cachedSem.data);
       buildFormatoLookup();
       buildVelLookup();
-      setupFilters(true);
+      setupFilters();
       render();
       const ageMin = Math.round((Date.now() - cachedSem.ts) / 60000);
       setStatus(`Sem ${getISOWeek(new Date())} · ${planData.length} OPs · cache ${ageMin}m · cargando OPI…`);
@@ -742,16 +744,42 @@ function fmtTiempo(minutos) {
 // =========================================================
 // FILTROS
 // =========================================================
-function setupFilters(autoSemana) {
+/* Año de una semana (26/12/2026). La semana que cruza el 31 de diciembre es de un solo año:
+   la 53 de 2026 va del 28-dic-2026 al 3-ene-2027. s = Semana de la fila. */
+function anioDeSemana(f, s) {
+  const y = f.getFullYear(), m = f.getMonth();
+  return m === 0 && s >= 52 ? y - 1 : m === 11 && s === 1 ? y + 1 : y;
+}
+// Semana con la que se abre: la actual; si el programa no la tiene, la próxima que tenga; si no hay, la última.
+function semanaInicial() {
+  const semanas = {};   // 'AAAA-SS' → { anio, semana }
+  planData.forEach(r => {
+    const f = parseFecha(get(r,'FECHA','Fecha','fecha')), s = parseInt(get(r,'Semana','semana','SEMANA'));
+    if (!f || !(s >= 1 && s <= 53)) return;
+    const a = anioDeSemana(f, s);
+    semanas[a + '-' + String(s).padStart(2,'0')] = { anio: a, semana: s };
+  });
+  const hoy = new Date(), s = getISOWeek(hoy), actual = anioDeSemana(hoy, s) + '-' + String(s).padStart(2,'0');
+  const claves = Object.keys(semanas).sort();
+  if (!planData.length) return null;
+  return semanas[claves.find(k => k >= actual) || claves[claves.length - 1]] || { anio: anioDeSemana(hoy, s), semana: s };   // sin ninguna FECHA: la actual
+}
+let semanaAuto = null;   // 'AAAA|SS' que dejó elegida la página; null: todavía ninguna
+
+function setupFilters() {
   // Guardar selección actual antes de reconstruir
   const prevSemana = document.getElementById('f-semana').value;
   const prevAnio   = document.getElementById('f-anio').value;
+  // Mientras nadie toque los filtros, la semana la elige la página (con cada carga puede haber una mejor)
+  const intacto = semanaAuto === null || (prevAnio + '|' + prevSemana === semanaAuto &&
+    document.getElementById('f-periodo').value === 'ALL' && !document.getElementById('f-desde').value && !document.getElementById('f-hasta').value);
+  const auto = intacto ? semanaInicial() : null;
 
   // Año
   const anios = [...new Set(planData.map(r => {
     const f = parseFecha(get(r,'FECHA','Fecha','fecha'));
     return f ? f.getFullYear() : null;
-  }).filter(Boolean))].sort((a,b)=>b-a);
+  }).concat(auto ? auto.anio : null).filter(Boolean))].sort((a,b)=>b-a);
   const selAnio = document.getElementById('f-anio');
   selAnio.innerHTML = '<option value="">Todos</option>' +
     anios.map(a => `<option value="${a}">${a}</option>`).join('');
@@ -764,12 +792,12 @@ function setupFilters(autoSemana) {
   document.getElementById('f-semana').innerHTML = '<option value="">Todas</option>' +
     semanas.map(s => `<option value="${s}">Sem ${s}</option>`).join('');
 
-  // Auto-seleccionar semana actual (fase 1) o restaurar selección previa (fase 2)
-  if (autoSemana) {
-    const semActual = getISOWeek(new Date());
-    document.getElementById('f-semana').value  = String(semActual);
-    document.getElementById('f-anio').value    = String(new Date().getFullYear());
+  // Semana elegida por la página o, si alguien ya tocó los filtros, lo que estaba elegido
+  if (auto) {
+    document.getElementById('f-semana').value  = String(auto.semana);
+    document.getElementById('f-anio').value    = String(auto.anio);
     document.getElementById('f-periodo').value = 'ALL';
+    semanaAuto = selAnio.value + '|' + document.getElementById('f-semana').value;
   } else {
     if (prevSemana) document.getElementById('f-semana').value = prevSemana;
     if (prevAnio)   document.getElementById('f-anio').value   = prevAnio;
@@ -805,14 +833,14 @@ function applyFilters(arr, opts={}) {
   const turno   = document.getElementById('f-turno').value;
 
   const today = new Date(); today.setHours(0,0,0,0);
-  const ytdStart = new Date(today.getFullYear(),0,1);
+  const ytdStart = new Date(+anio || today.getFullYear(),0,1);   // con un año anterior elegido, ese año
   const mtdStart = new Date(today.getFullYear(),today.getMonth(),1);
   const dDesde = desde ? new Date(desde + 'T00:00:00') : null;
   const dHasta = hasta ? new Date(hasta + 'T23:59:59') : null;
 
   return arr.filter(r => {
     const f = parseFecha(get(r,'FECHA','Fecha','fecha'));
-    if (anio && f && f.getFullYear() !== +anio) return false;
+    if (anio && f && (semana ? anioDeSemana(f, parseInt(get(r,'Semana','semana','SEMANA'))) : f.getFullYear()) !== +anio) return false;
     if (periodo === 'YTD' && f && f < ytdStart) return false;
     if (periodo === 'MTD' && f && f < mtdStart) return false;
     if (dDesde && f && f < dDesde) return false;

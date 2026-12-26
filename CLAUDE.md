@@ -151,3 +151,12 @@ Reglas para el HTML:
     sueltos). Dibujadas en canvas por código, sin librerías, imágenes ni pedidos. Cada escena es una función del avance
     `t` (0 a 1) en 200 × 200; un solo reloj, corren sólo las que están en pantalla y se frenan en otra pestaña; con "reducir
     movimiento" quedan quietas. Sumar una: agregarla a `E` y ponerla con `dppAni('CLAVE')`.
+18. **Años y Línea Móvil (26-dic, sin pedidos nuevos; anda con la API anterior).**
+    - Ningún año fijo en el código. v15 arma los botones desde `PRIMER_ANIO` y abre en el último año con datos (`anioInicial`), salvo
+      que la persona haya elegido otro. La evolución compara el año anterior con el activo (`parAnios`); si al anterior le faltan
+      meses por bajar va su KPI mensual, nunca una línea parcial. Un año sin filas dice "Todavía no hay registros de …".
+    - Programas usa año y semana ISO (`anioDeSemana`: la 53 de 2026 llega al 3-ene-2027) y abre en la semana actual o en la próxima
+      con programas. Calidad tiene filtro Año: los N° de desvío se repiten cada año, así que todo cruce va por año + número.
+    - **Línea Móvil (LM): no se le mide OPINONA.** Sus filas se separan al recibirlas (`ponerFilas` / `filasLM` en v15, `sinLM` en
+      Programas, `cargarOpinona` en Planta 3D). Sólo se ven sus cajas de 9L en Planta, "Volumen Envasado", aparte del total. No
+      sumarla a ningún OPI, paro, filtro, gráfico ni pestaña.

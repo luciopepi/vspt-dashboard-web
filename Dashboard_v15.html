@@ -535,10 +535,7 @@
     </div>
   </div>
   <div class="header-right">
-    <div class="year-toggle" id="yearToggle">
-      <button class="year-btn" data-year="2025" onclick="setYear(2025)">2025</button>
-      <button class="year-btn active" data-year="2026" onclick="setYear(2026)">2026</button>
-    </div>
+    <div class="year-toggle" id="yearToggle"></div>
     <button class="btn-icon" onclick="toggleTheme()"><span id="theme-text">MODO OSCURO</span></button>
     <div class="status-badge amber" id="statusBadge"><span class="status-dot"></span><span id="statusMsg">SINCRONIZANDO...</span></div>
   </div>
@@ -745,13 +742,16 @@ let opinonaCargada = false; // true cuando llega OPINONA cruda
 const MESES_ORDEN_NUM = { 1:'ENERO',2:'FEBRERO',3:'MARZO',4:'ABRIL',5:'MAYO',6:'JUNIO',7:'JULIO',8:'AGOSTO',9:'SEPTIEMBRE',10:'OCTUBRE',11:'NOVIEMBRE',12:'DICIEMBRE' };
 const TARGETS_KEY = 'vspt_targets_v5';
 
-let rawData = [];
+let rawData = [];          // OPINONA de L1, L2 y L3 (ver ponerFilas)
+let filasLM = [];          // Línea Móvil: sólo aporta sus cajas de 9 L
 let filteredData = [];
 let planLookup = null;  // null = no cargado; {} = cargado (OP → artículo)
 let charts = {};
 let pendingCharts = {};
 let activeTab = 'planta';
-let activeYear = 2026;
+const PRIMER_ANIO = 2025;  // primer año con datos en la base
+let activeYear = new Date().getFullYear();
+let anioElegido = false;   // la persona tocó un año: no se cambia solo
 let isDark = false;
 let isAdmin = false;
 let fallaParetoCache = {};
@@ -1074,11 +1074,39 @@ function getAnio(r) {
   return null;
 }
 
-function setYear(y) {
+/* AÑOS (26/12/2026). Los botones van de PRIMER_ANIO al año actual, más cualquier año con datos.
+   Al abrir se muestra el último año con datos (hoja KPI o meses de OPINONA): en los primeros
+   días de enero, mientras nadie cargó nada, sigue el anterior. Si la persona elige, no se cambia. */
+function aniosConDatos() {
+  const ys = new Set(), hoy = new Date().getFullYear();
+  kpiData.forEach(r => { if (KPI_LINEAS.includes(String(r.linea).toUpperCase()) && (Number(r.tot) || Number(r.cajas))) ys.add(Number(r.anio)); });
+  if (opi.modo === 'mes') (opi.indice || []).forEach(x => { if (mesConFilas(x.mes)) ys.add(anioDeMes(x.mes)); });
+  else if (opi.modo === 'partes') rawData.forEach(r => ys.add(getAnio(r)));
+  return [...ys].filter(y => y >= PRIMER_ANIO && y <= hoy + 1).sort((a, b) => a - b);
+}
+function renderBotonesAnio() {
+  const hoy = new Date().getFullYear(), ys = new Set(aniosConDatos());
+  for (let y = PRIMER_ANIO; y <= hoy; y++) ys.add(y);
+  document.getElementById('yearToggle').innerHTML = [...ys].sort((a, b) => a - b)
+    .map(y => `<button class="year-btn${y === activeYear ? ' active' : ''}" data-year="${y}" onclick="setYear(${y})">${y}</button>`).join('');
+}
+// Año con el que se abre. true: cambió, y quien llama tiene que redibujar.
+function anioInicial() {
+  const hoy = new Date().getFullYear(), y = anioElegido ? null : aniosConDatos().filter(a => a <= hoy).pop();
+  const cambio = !!y && y !== activeYear;
+  if (cambio) activeYear = y;
+  renderBotonesAnio();
+  return cambio;
+}
+const hayFilasDelAnio = f => rawData.some(r => getAnio(r) === activeYear && (!f || f(r)));
+function sinRegistrosHTML(tabId) {
+  return `<div class="no-data">Todavía no hay registros de ${/^l[123]$/.test(tabId || '') ? tabId.toUpperCase() + ' en ' : ''}${activeYear}.</div>`;
+}
+
+function setYear(y) { anioElegido = true; aplicarAnio(y); }
+function aplicarAnio(y) {
   activeYear = Number(y);
-  document.querySelectorAll('.year-btn').forEach(b => {
-    b.classList.toggle('active', Number(b.dataset.year) === activeYear);
-  });
+  renderBotonesAnio();
   if (opi.modo === 'mes') {
     if (anioCompleto(activeYear)) { opi.anioDibujado = null; refrescarDetalle(); return; }   // como antes: filtros de tiempo a "todos"
     // Ese año todavía no tiene todos sus meses: KPI de la hoja mensual y el
@@ -1166,6 +1194,11 @@ const getPNI       = r => parseNum(get(r,'Pt. No conforme','Pt_No_conforme','pt_
 const getC9L       = r => parseNum(get(r,'C9L','c9l'));
 const getTipoEti   = r => String(get(r,'Tipo Etiquetado','Tipo_Etiquetado','tipo_etiquetado')||'').toUpperCase().trim();
 const getLinea     = r => String(get(r,'linea','Linea','LINEA')||'').toUpperCase().trim();
+// Línea Móvil (dic-2026): no se le mide OPINONA. Sus filas se separan al cargar, así ningún KPI,
+// paro, filtro ni gráfico las cuenta; sólo se ven sus cajas de 9 L en la pestaña Planta.
+const esLM         = r => getLinea(r) === 'LM';
+const KPI_LINEAS   = ['L1','L2','L3'];
+function ponerFilas(filas) { rawData = filas.filter(r => !esLM(r)); filasLM = filas.filter(esLM); }
 const getMTO       = r => String(get(r,'MTO/OP','mto/op','MTO_OP','mto_op')||'').toUpperCase().trim().replace(':','');
 const getFecha     = r => toDate(get(r,'Fecha','fecha'));
 const getPTA       = r => String(get(r,'Cambio Formato PT A','Cambio_Formato_PT_A','cambio_formato_pt_a')||'').trim();
@@ -1211,11 +1244,13 @@ async function init() {
 
   // === FASE 1: KPI hoja (rápido) ===
   setFiltrosBloqueados(true);
+  renderBotonesAnio();
 
   const kpiCached = localStorage.getItem(CACHE_KPI_KEY);
   if (kpiCached) {
     try {
       kpiData = JSON.parse(kpiCached);
+      anioInicial();
       showContent();
       renderKPIsOnly();
       setStatus('amber', `CACHE KPI · CARGANDO DETALLE...`);
@@ -1239,6 +1274,7 @@ async function init() {
     if (jK.status === 'success' && Array.isArray(jK.kpi_planta_mensual)) {
       kpiData = jK.kpi_planta_mensual;
       trySet(CACHE_KPI_KEY, JSON.stringify(kpiData));
+      if (anioInicial() && opinonaCargada) aplicarAnio(activeYear);
       if (!opinonaCargada) {   // si el detalle ya se dibujó (con lo guardado), no taparlo
         showContent();
         renderKPIsOnly();
@@ -1275,8 +1311,10 @@ async function init() {
    El 10/09/2026 replica los números de la planilla; el resto es sintético.
    ═══════════════════════════════════════════════════════════════════════════ */
 function cargarDatosDemo(err) {
-  rawData = generarDatosDemo();
+  ponerFilas(generarDatosDemo());
+  opi.modo = 'partes';
   opinonaCargada = true;
+  anioInicial();
   showContent();
   setupFilters(); setFiltrosBloqueados(false); onFilterChange();
   setStatus('amber', `DATOS DE EJEMPLO · SIN API (${rawData.length} filas)`);
@@ -1565,7 +1603,16 @@ const anioDeMes = m => /^\d{4}-\d{2}$/.test(m) ? Number(m.slice(0, 4)) : null;
 const mesesDelAnio = y => (opi.indice || []).filter(x => anioDeMes(x.mes) === y).map(x => x.mes);
 function anioCompleto(y) {
   if (opi.modo !== 'mes') return rawData.length > 0;
-  return !!opi.indice && mesesDelAnio(y).every(m => opi.datos.has(m));
+  if (!opi.indice) return false;
+  const ms = mesesDelAnio(y);   // un año sin meses está completo sólo si lo dice la API (el índice guardado puede ser viejo)
+  return ms.length ? ms.every(m => opi.datos.has(m)) : opi.indiceApi;
+}
+// Un mes ya bajado cuenta si tiene alguna fila que no sea de la Línea Móvil.
+function mesConFilas(mes) {
+  const d = opi.datos.get(mes);
+  if (!d) return true;
+  const i = d.h.indexOf('linea');
+  return i < 0 ? d.r.length > 0 : d.r.some(f => String(f[i] || '').toUpperCase().trim() !== 'LM');
 }
 
 async function cargarDetalle() {
@@ -1579,8 +1626,9 @@ async function cargarOpinonaPorPartes() {
   resolverOpinona(j);
   const filasOpi = j.status === 'success' ? rehidratarOpinona(j.opinona) : null;
   if (!filasOpi || !filasOpi.length) throw new Error(j.msg || 'respuesta inválida');
-  rawData = filasOpi;
+  ponerFilas(filasOpi);
   opinonaCargada = true;
+  anioInicial();
   showContent();
   setupFilters(); setFiltrosBloqueados(false); onFilterChange();
   const conTurno = rawData.filter(r => get(r,'turno_plan')).length;
@@ -1610,6 +1658,7 @@ async function cargarOpinonaPorMes() {
   limpiarMemoriaVieja();
   // 3) Los meses que faltan o cambiaron
   opi.pendientes = opi.indice.filter(x => { const d = opi.datos.get(x.mes); return !d || d.huella !== x.huella; }).map(x => x.mes);
+  if (anioInicial()) aplicarAnio(activeYear);   // p. ej. apareció el primer mes de un año nuevo
   actualizarAvisoCarga(); actualizarEstadoOpi();
   await Promise.all(Array.from({ length: MESES_EN_PARALELO }, trabajadorMeses));
   refrescarDetalle();
@@ -1725,6 +1774,7 @@ function programarRefresco() { clearTimeout(_refrescoOpi); _refrescoOpi = setTim
 function refrescarDetalle() {
   clearTimeout(_refrescoOpi);
   if (opi.modo !== 'mes') return;
+  if (anioInicial()) { aplicarAnio(activeYear); return; }
   if (!anioCompleto(activeYear)) {   // si ya estaba dibujado, se redibuja cuando llegue lo que falta
     if (!opinonaCargada) actualizarAvisoCarga();
     actualizarEstadoOpi();
@@ -1732,7 +1782,7 @@ function refrescarDetalle() {
   }
   const mismoAnio = opinonaCargada && opi.anioDibujado === activeYear;
   if (mismoAnio && opi.versionDibujada === opi.version) { actualizarEstadoOpi(); return; }
-  rawData = [].concat(...[...opi.datos.keys()].sort().map(filasDeMes));   // orden de la hoja
+  ponerFilas([].concat(...[...opi.datos.keys()].sort().map(filasDeMes)));   // orden de la hoja
   opinonaCargada = true;
   opi.anioDibujado = activeYear; opi.versionDibujada = opi.version;
   showContent();
@@ -1763,6 +1813,7 @@ function opinonaCompacta() {
 
 function textoCargaDetalle() {
   const ms = opi.modo === 'mes' ? mesesDelAnio(activeYear) : [];
+  if (!ms.length && opi.modo === 'mes' && opi.indiceApi) return `El detalle de ${activeYear} todavía no está: aparece solo con la próxima actualización de los datos.`;
   if (!ms.length) return 'Cargando datos detallados (charts, tabla de control, filtros avanzados)...';
   return `Cargando el detalle de ${activeYear} · ${ms.filter(m => opi.datos.has(m)).length} de ${ms.length} meses…`;
 }
@@ -1997,7 +2048,7 @@ function applyFilters(baseData, sinTexto) {
   const fObs = sinTexto ? null : txCompilar(document.getElementById('f-obs').value);
 
   return baseData.filter(r => {
-    // Filtro de año (siempre primero — separa 2025 de 2026)
+    // Filtro de año (siempre primero)
     const a = getAnio(r);
     if (a !== null && a !== activeYear) return false;
     if (fPer !== 'ALL' && normalizeMes(get(r,'mes','Mes','MES')) !== fPer) return false;
@@ -2249,7 +2300,7 @@ function renderBuscador() {
     </div>`;
 
   if (!rows.length) {
-    html += `<div class="no-data">${comp ? 'Ningún registro contiene ese texto con los filtros actuales. Probá con menos palabras o con la raíz (ej.: <b>tulip</b>).' : 'Sin registros para los filtros seleccionados.'}</div>`;
+    html += !hayFilasDelAnio() ? sinRegistrosHTML() : `<div class="no-data">${comp ? 'Ningún registro contiene ese texto con los filtros actuales. Probá con menos palabras o con la raíz (ej.: <b>tulip</b>).' : 'Sin registros para los filtros seleccionados.'}</div>`;
     document.getElementById('bus-res').innerHTML = html; return;
   }
 
@@ -2492,6 +2543,7 @@ function onTimeFilterChange(src) {
   if (src === 'periodo' && per.value !== 'ALL') { des.value = ''; has.value = ''; sem.value = ''; }
   else if (src === 'fechas' && (des.value || has.value)) { per.value = 'ALL'; sem.value = ''; }
   else if (src === 'semana' && sem.value) { per.value = 'ALL'; des.value = ''; has.value = ''; }
+  anioElegido = true;   // ya está mirando este año: que no se cambie solo
   if (src === 'periodo') onFilterChangeSafe(); else onFilterChange();
 }
 
@@ -2500,7 +2552,8 @@ function onTimeFilterChange(src) {
 function metricasDesdeKPI(kpiRows, tabId, anio, mesNombre) {
   const filtradas = kpiRows.filter(r => {
     if (Number(r.anio) !== Number(anio)) return false;
-    if (tabId !== 'planta' && String(r.linea).toUpperCase() !== tabId.toUpperCase()) return false;
+    const linea = String(r.linea).toUpperCase();   // Planta = L1 + L2 + L3: la fila LM trae sólo cajas y C9L
+    if (tabId === 'planta' ? !KPI_LINEAS.includes(linea) : linea !== tabId.toUpperCase()) return false;
     if (mesNombre && mesNombre !== 'ALL') {
       const nm = MESES_ORDEN_NUM[Number(r.mes)];
       if (nm !== mesNombre) return false;
@@ -2531,7 +2584,7 @@ function metricasDesdeKPI(kpiRows, tabId, anio, mesNombre) {
   const hlTotal = acc.c9l * (window.HL_FACTOR ?? 0.09);
 
   return {
-    opi, tConPersonal, tEfectivo, tProdDisp, tActualProd, tOperacion, tTeorico,
+    tot: acc.tot, opi, tConPersonal, tEfectivo, tProdDisp, tActualProd, tOperacion, tTeorico,
     perdidasVel: acc.perdidas_vel, tPNC: acc.t_pnc, tRetrabajo: acc.t_retrabajo,
     tiempoPorClasif: {
       [CATS.NO_USO]: acc.t_no_uso, [CATS.NONA]: acc.t_nona, [CATS.CAMBIO]: acc.t_cambio,
@@ -2776,6 +2829,13 @@ function render() {
     else renderKPIsOnly();
     return;
   }
+  // Año sin registros todavía (primeros días de enero): se dice, en vez de una pantalla vacía.
+  // Si la hoja KPI ya lo tiene y el detalle no, van los KPI.
+  if (['planta','l1','l2','l3'].includes(activeTab) && !hayFilasDelAnio()) {
+    if (metricasDesdeKPI(kpiData, 'planta', activeYear, 'ALL').tot > 0) renderTabKPIsOnly(activeTab);
+    else document.getElementById('tab-' + activeTab).innerHTML = sinRegistrosHTML();
+    return;
+  }
   if (activeTab === 'planta')    renderTab('planta', filteredData);
   else if (activeTab === 'l1')   renderTab('l1', filteredData.filter(r => getLinea(r) === 'L1'));
   else if (activeTab === 'l2')   renderTab('l2', filteredData.filter(r => getLinea(r) === 'L2'));
@@ -2803,7 +2863,12 @@ function onFilterChangeSafe() {
 /* Tarjetas KPI compartidas por la vista completa y la vista sólo-KPI.
    Volumen Envasado y Cajas Producidas viven en la misma tarjeta (C9L en chico);
    Prod. No Conforme muestra el % contra la meta anual de Objetivos. */
-function kpiCardsHTML(m, tabId, target, isPlanta, lineId, heroCls, kpiGlobalClass) {
+// Cajas de 9 L de la Línea Móvil con los mismos filtros: del detalle o, si todavía no llegó, de la hoja KPI.
+function lineaMovilHTML(c9lPlanta, c9lLM) {
+  const n = Math.round(c9lLM);
+  return n > 0 ? `<div class="kpi-sub">Línea Móvil: ${n.toLocaleString('es-AR')} C9L · con LM: ${Math.round(c9lPlanta + c9lLM).toLocaleString('es-AR')} C9L</div>` : '';
+}
+function kpiCardsHTML(m, tabId, target, isPlanta, lineId, heroCls, kpiGlobalClass, c9lLM = 0) {
   const ncTarget = noConfTarget('planta');   // el indicador es general, no por línea
   const ncOk = m.pctPNI <= ncTarget;
   const ncCls = ncOk ? 'nc-ok' : 'nc-bad';
@@ -2819,6 +2884,7 @@ function kpiCardsHTML(m, tabId, target, isPlanta, lineId, heroCls, kpiGlobalClas
           <div class="kpi-label">Volumen Envasado</div>
           <div class="kpi-value orange">${Math.round(m.hlTotal).toLocaleString('es-AR')} <span style="font-size:14px;opacity:.6">HL</span></div>
           <div class="kpi-sub">${m.cajas.toLocaleString('es-AR')} cajas · C9L: ${m.c9lTotal.toLocaleString('es-AR')}</div>
+          ${isPlanta ? lineaMovilHTML(m.c9lTotal, c9lLM) : ''}
         </div>
         <div>
           <div class="kpi-label">Semielaborado Envasado</div>
@@ -2893,6 +2959,10 @@ function renderTabKPIsOnly(tabId) {
 
   const fPer = document.getElementById('f-periodo')?.value || 'ALL';
   const m = metricasDesdeKPI(kpiData, tabId, activeYear, fPer);
+  if (!(m.tot > 0)) {   // año (o mes) sin filas en la hoja KPI
+    container.innerHTML = opi.modo === 'mes' && mesesDelAnio(activeYear).length ? `<div class="kpi-loading-hint">${textoCargaDetalle()}</div>` : sinRegistrosHTML(tabId);
+    return;
+  }
   const target = targets[tabId]?.anual ?? 40;
   const isPlanta = tabId === 'planta';
   const lineId = tabId.toUpperCase();
@@ -2902,9 +2972,9 @@ function renderTabKPIsOnly(tabId) {
   const heroCls = m.opi >= target ? '' : 'below';
 
   container.innerHTML = `
-    ${kpiCardsHTML(m, tabId, target, isPlanta, lineId, heroCls, kpiGlobalClass)}
+    ${kpiCardsHTML(m, tabId, target, isPlanta, lineId, heroCls, kpiGlobalClass, isPlanta ? metricasDesdeKPI(kpiData, 'lm', activeYear, fPer).c9lTotal : 0)}
 
-    <div class="section-title">Evolución Anual — 2025 vs 2026</div>
+    <div class="section-title">Evolución Anual — ${parAnios().join(' vs ')}</div>
     <div class="chart-card full" style="margin-bottom:14px;">
       <div class="chart-title">${tabBadge} OPINONA Mensual <span class="hint">meta: ${target}%</span></div>
       <div id="chart-${tabId}-evo" style="height:320px;"></div>
@@ -2916,47 +2986,35 @@ function renderTabKPIsOnly(tabId) {
   drawEvolutivoDesdeKPI(`chart-${tabId}-evo`, tabId, target, themeColor);
 }
 
+// Evolución anual: el año anterior contra el activo. Mirando 2025 (no hay 2024), 2025 contra 2026.
+function parAnios() { return activeYear <= PRIMER_ANIO ? [PRIMER_ANIO, PRIMER_ANIO + 1] : [activeYear - 1, activeYear]; }
+const opi1 = m => { const v = Number(m.opi.toFixed(1)); return v > 0 ? v : null; };
+// OPI de cada mes y del año según la hoja KPI. per: 'ALL' o el mes elegido.
+function evolucionKPI(tabId, yr, per) {
+  const de = mes => { const m = metricasDesdeKPI(kpiData, tabId, yr, mes); return m.tEfectivo > 0 ? opi1(m) : null; };
+  return { meses: MESES_ORDEN.map(mes => per === 'ALL' || per === mes ? de(mes) : null), ytd: de(per) };
+}
+
 function drawEvolutivoDesdeKPI(id, tabId, target, themeColor) {
-  const lineByYear = { 2025: new Array(12).fill(null), 2026: new Array(12).fill(null) };
-  const ytdByYear  = { 2025: null, 2026: null };
+  const ev = {};
+  parAnios().forEach(yr => { ev[yr] = evolucionKPI(tabId, yr, 'ALL'); });
+  dibujarEvolucionAnual(id, tabId, ev, target, themeColor);
+}
 
-  [2025, 2026].forEach(yr => {
-    for (let mes = 1; mes <= 12; mes++) {
-      const m = metricasDesdeKPI(kpiData, tabId, yr, MESES_ORDEN_NUM[mes]);
-      if (m.tEfectivo > 0) {
-        const v = Number(m.opi.toFixed(1));
-        lineByYear[yr][mes-1] = v > 0 ? v : null;
-      }
-    }
-    const mY = metricasDesdeKPI(kpiData, tabId, yr, 'ALL');
-    if (mY.tEfectivo > 0) {
-      const v = Number(mY.opi.toFixed(1));
-      ytdByYear[yr] = v > 0 ? v : null;
-    }
-  });
-
-  if (lineByYear[2025].every(v => v === null)) {
-    const h25 = history2025[tabId];
-    if (h25) {
-      lineByYear[2025] = [...h25.meses];
-      ytdByYear[2025]  = h25.ytd;
-    }
-  }
-
-  const line2025 = [...lineByYear[2025], null];
-  const line2026 = [...lineByYear[2026], null];
-  const bar2025  = [...new Array(12).fill(null), ytdByYear[2025]];
-  const bar2026  = [...new Array(12).fill(null), ytdByYear[2026]];
-  const barMeta  = new Array(13).fill(null);
-  barMeta[12] = target;
+// ev: { año: { meses:[12], ytd } } de los dos años de parAnios()
+function dibujarEvolucionAnual(id, tabId, ev, target, themeColor) {
+  const [y1, y2] = parAnios();
+  // Histórico de 2025 escrito en la página: sólo si 2025 se compara y no llegó ningún dato suyo
+  if (ev[2025] && ev[2025].meses.every(v => v === null) && history2025[tabId]) ev[2025] = history2025[tabId];
+  const linea = y => [...ev[y].meses, null], barra = v => [...new Array(12).fill(null), v];
 
   drawChart(id, {
     series: [
-      { name:'2025',   type:'line',   data: line2025 },
-      { name:'2026',   type:'line',   data: line2026 },
-      { name:'YTD 25', type:'column', data: bar2025 },
-      { name:'YTD 26', type:'column', data: bar2026 },
-      { name:'Meta',   type:'column', data: barMeta }
+      { name: String(y1), type:'line', data: linea(y1) },
+      { name: String(y2), type:'line', data: linea(y2) },
+      { name: 'YTD ' + String(y1).slice(2), type:'column', data: barra(ev[y1].ytd) },
+      { name: 'YTD ' + String(y2).slice(2), type:'column', data: barra(ev[y2].ytd) },
+      { name:'Meta',   type:'column', data: barra(target) }
     ],
     chart: { type:'line', height:320, toolbar:{show:false}, fontFamily:'Montserrat', foreColor:getTextColor() },
     colors: ['#a89aa8', themeColor, '#a89aa8', themeColor, '#98A040'],
@@ -2988,7 +3046,11 @@ function setFiltrosBloqueados(bloq) {
 
 function renderTab(tabId, data) {
   const container = document.getElementById('tab-'+tabId);
-  if (!data.length) { container.innerHTML = '<div class="no-data">Sin datos para los filtros seleccionados</div>'; return; }
+  if (!data.length) {
+    const L = tabId.toUpperCase();
+    container.innerHTML = tabId === 'planta' || hayFilasDelAnio(r => getLinea(r) === L) ? '<div class="no-data">Sin datos para los filtros seleccionados</div>' : sinRegistrosHTML(tabId);
+    return;
+  }
 
   const m = procesarMetricas(data);
   const target = targets[tabId]?.anual ?? 40;
@@ -3001,7 +3063,7 @@ function renderTab(tabId, data) {
 
   container.innerHTML = `
     <div class="top-grid ${isPlanta ? 'top-grid-3' : ''}">
-      ${kpiCardsHTML(m, tabId, target, isPlanta, lineId, heroCls, kpiGlobalClass)}
+      ${kpiCardsHTML(m, tabId, target, isPlanta, lineId, heroCls, kpiGlobalClass, isPlanta ? applyFilters(filasLM).reduce((a, r) => a + getC9L(r), 0) : 0)}
       <div class="chart-card">
         <div class="chart-title">${tabBadge} Distribución de Tiempos (h) <span class="hint">click para ver detalle</span></div>
         <div id="chart-${tabId}-donut" style="height:300px;cursor:pointer;"></div>
@@ -3013,7 +3075,7 @@ function renderTab(tabId, data) {
       </div>` : ''}
     </div>
 
-    <div class="section-title">Evolución Anual — 2025 vs 2026</div>
+    <div class="section-title">Evolución Anual — ${parAnios().join(' vs ')}</div>
     <div class="chart-card full" style="margin-bottom:14px;">
       <div class="chart-title" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
         <span>${tabBadge} OPINONA <span class="hint">meta: ${target}%</span></span>
@@ -3604,67 +3666,27 @@ function drawEvolutivo(id, tabId, target, themeColor) {
   }
 
   // ============================
-  // Vista MENSUAL (default): comparativa 2025 vs 2026 + YTD, respetando filtros NO-año
+  // Vista MENSUAL (default): comparativa de dos años + YTD, respetando filtros NO-año
   // ============================
   delete serieFull[id];
-  const lineByYear = { 2025: new Array(12).fill(null), 2026: new Array(12).fill(null) };
-  const ytdByYear  = { 2025: null, 2026: null };
-
-  [2025, 2026].forEach(yr => {
+  const ev = {};
+  parAnios().forEach(yr => {
+    if (!anioCompleto(yr)) {
+      // Le faltan meses por bajar: su KPI mensual o nada, nunca una línea parcial (se redibuja al completarse).
+      // La hoja KPI no se puede recortar por fechas, turno ni otros filtros: con ésos, espera.
+      ev[yr] = hayFiltrosFinos() ? { meses: new Array(12).fill(null), ytd: null }
+                                 : evolucionKPI(tabId, yr, document.getElementById('f-periodo').value);
+      return;
+    }
     const dataYr = applyFiltersForYear(yr).filter(filterByLinea);
-    MESES_ORDEN.forEach((mes, idx) => {
-      const rows = dataYr.filter(r => normalizeMes(get(r,'mes','Mes','MES')) === mes);
-      if (rows.length) {
-        const mm = procesarMetricas(rows);
-        const v = Number(mm.opi.toFixed(1));
-        lineByYear[yr][idx] = v > 0 ? v : null;
-      }
-    });
-    if (dataYr.length) {
-      const mY = procesarMetricas(dataYr);
-      const v = Number(mY.opi.toFixed(1));
-      ytdByYear[yr] = v > 0 ? v : null;
-    }
+    const de = rows => rows.length ? opi1(procesarMetricas(rows)) : null;
+    ev[yr] = { meses: MESES_ORDEN.map(mes => de(dataYr.filter(r => normalizeMes(get(r,'mes','Mes','MES')) === mes))), ytd: de(dataYr) };
   });
-
-  // Fallback histórico hardcoded para 2025 si no hay datos en rawData
-  // (solo cuando no se aplicaron filtros que dejarían 2025 intencionalmente vacío)
-  if (lineByYear[2025].every(v => v === null)) {
-    const h25 = history2025[tabId];
-    if (h25) {
-      lineByYear[2025] = [...h25.meses];
-      ytdByYear[2025]  = h25.ytd;
-    }
-  }
-
-  const line2025 = [...lineByYear[2025], null];
-  const line2026 = [...lineByYear[2026], null];
-  const bar2025  = [...new Array(12).fill(null), ytdByYear[2025]];
-  const bar2026  = [...new Array(12).fill(null), ytdByYear[2026]];
-  const barMeta  = new Array(13).fill(null);
-  barMeta[12] = target;
-
-  drawChart(id, {
-    series: [
-      { name:'2025',   type:'line',   data: line2025 },
-      { name:'2026',   type:'line',   data: line2026 },
-      { name:'YTD 25', type:'column', data: bar2025 },
-      { name:'YTD 26', type:'column', data: bar2026 },
-      { name:'Meta',   type:'column', data: barMeta }
-    ],
-    chart: { type:'line', height:320, toolbar:{show:false}, fontFamily:'Montserrat', foreColor:getTextColor() },
-    colors: ['#a89aa8', themeColor, '#a89aa8', themeColor, '#98A040'],
-    stroke: { width:[2,3,0,0,0], curve:'smooth' },
-    markers: { size:[4,5,0,0,0] },
-    plotOptions: { bar:{ columnWidth:'55%', borderRadius:3, dataLabels:{ position:'top' } } },
-    xaxis: { categories:[...MESES_ABR,'YTD'], labels:{style:{fontSize:'11px',colors:getTextColor()}} },
-    yaxis: { labels:{formatter: v => v ? v.toFixed(0)+'%' : '', style:{colors:getTextColor()}} },
-    grid: { borderColor:getGridColor(), strokeDashArray:4, padding:{left:10,right:20,top:10} },
-    annotations: { yaxis:[{ y:target, borderColor:themeColor, strokeDashArray:6, borderWidth:2, label:{ position:'left', offsetX:80, offsetY:-2, text:'Meta '+target+'%', style:{color:'#fff',background:themeColor,fontSize:'10px',fontWeight:700} } }] },
-    dataLabels: { enabled:true, formatter: v => v ? v.toFixed(1)+'%' : '', style:{fontSize:'10px',fontWeight:700}, background:{enabled:true, borderRadius:3, padding:3, borderWidth:1} },
-    legend: { position:'top', horizontalAlign:'right', fontSize:'11px', labels:{colors:getTextColor()} },
-    tooltip: { theme: isDark?'dark':'light', y:{ formatter: v => v!=null ? v+'%' : '—' } }
-  });
+  dibujarEvolucionAnual(id, tabId, ev, target, themeColor);
+}
+// ¿Hay algún filtro puesto además del año y el mes?
+function hayFiltrosFinos() {
+  return ['f-desde','f-hasta','f-semana','f-mto','f-op','f-obs'].some(id => document.getElementById(id).value.trim()) || MS_IDS.some(id => msSelected(id).length);
 }
 
 function drawHL(id, hlPorFechaTipo, color) {
@@ -4130,7 +4152,7 @@ async function traerDiaEnVivo() {
     const j = await pedirJson(API_URL + '?tabla=opinona_dia&fecha=' + fecha, 45000);
     if (!j || j.status !== 'success') throw new Error((j && (j.msg || j.reason || j.error)) || 'la API no respondió');
     if (!Array.isArray(j.r)) throw new Error('hace falta publicar la API nueva (opinona_dia)');
-    diarioVivo[fecha] = { filas: completarDiaDesdeBD(rehidratarOpinona({ h: j.h, r: j.r }), fecha), leida: new Date(j.leida || Date.now()) };
+    diarioVivo[fecha] = { filas: completarDiaDesdeBD(rehidratarOpinona({ h: j.h, r: j.r }).filter(r => !esLM(r)), fecha), leida: new Date(j.leida || Date.now()) };
     diarioVivoEstado = null;
   } catch (e) {
     diarioVivoEstado = { fecha, error: (e && e.message) || String(e) };
@@ -5070,7 +5092,7 @@ function renderObjetivos() {
       <span style="display:flex;align-items:center;gap:10px;"><span style="width:4px;height:16px;background:linear-gradient(180deg,var(--vspt-amber),var(--vspt-orange));border-radius:2px;"></span>Tabla de Control OPINONA — ${labelPeriodo}</span>
       <button class="admin-btn ${isAdmin?'active':''}" onclick="toggleAdmin()">${isAdmin?'EDICIÓN':'SOLO LECTURA'}</button>
     </div>
-    ${opinonaCargada && !filteredData.length ? '<div class="chart-card accent full no-data" style="padding:24px;">Sin datos para la combinación de filtros seleccionada — revisá Período, Fechas y Semana en el panel de filtros.</div>' : ''}
+    ${opinonaCargada && !filteredData.length ? `<div class="chart-card accent full no-data" style="padding:24px;">${hayFilasDelAnio() ? 'Sin datos para la combinación de filtros seleccionada — revisá Período, Fechas y Semana en el panel de filtros.' : `Todavía no hay registros de ${activeYear}.`}</div>` : ''}
     <div class="chart-card accent full">
       <table class="table-obj">
         <thead><tr><th>Instalación</th><th>Meta Anual (%)</th><th>OPINONA Real (${labelPeriodo})</th><th>Δ (pp)</th><th>Desvío %</th></tr></thead>
@@ -6019,7 +6041,7 @@ function broadcastTheme() {
     _burbuja('u',tx); st('Analizando datos…'); if(window.vsptBotPensando)vsptBotPensando(true);
     let resumen=''; try{ resumen=await resumenDatosV15(tx); }catch(e){ resumen=''; }
     try{
-      const ctx='Página OPINONA (Dashboard general / DET LINEA). Año activo '+activeYear+'. El digest trae el AÑO COMPLETO. Líneas L1/L2/L3. Métricas: cajas, unidades, horas (Var. Tiempo), paros, cambios de formato, fallas de equipos, HE.'+(_ultBus&&_ultBus.n?' El digest empieza con BÚSQUEDA DE TEXTO en las observaciones: la respuesta sale de ahí; usá su TOTAL EXACTO y sus tablas, y aclará cómo se reparte entre clasificaciones.':'')+(opinonaCargada?'':' (detalle OPINONA aún cargando)');
+      const ctx='Página OPINONA (Dashboard general / DET LINEA). Año activo '+activeYear+'. El digest trae el AÑO COMPLETO. Líneas L1/L2/L3. Métricas: cajas, unidades, horas (Var. Tiempo), paros, cambios de formato, fallas de equipos, HE. La línea LM (Línea Móvil) sólo aparece en KPI mensual, con cajas y c9l: no se le mide OPINONA y no se suma a la planta.'+(_ultBus&&_ultBus.n?' El digest empieza con BÚSQUEDA DE TEXTO en las observaciones: la respuesta sale de ahí; usá su TOTAL EXACTO y sus tablas, y aclará cómo se reparte entre clasificaciones.':'')+(opinonaCargada?'':' (detalle OPINONA aún cargando)');
       const res=await fetch(API_URL,{method:'POST',body:JSON.stringify({accion:'preguntar',texto:tx,resumen,contexto:ctx})});
       const raw=await res.text(); let j;
       try{ j=JSON.parse(raw); }catch(_){ throw new Error('Respuesta no-JSON (HTTP '+res.status+')'); }

@@ -2909,6 +2909,7 @@ async function cargarOpinona() {
     const hoy = ymd(new Date()), porDia = new Map();
     let ultimo = '', cerrado = '';
     filas.forEach(r => {
+      if (opiLinea(r) === 'LM') return;   // Línea Móvil: no se le mide OPINONA (como en v15)
       const f = opiFecha(r); if (!f) return;
       const k = ymd(f); if (k > hoy) return;   // una fecha mal cargada no corre el período
       if (!porDia.has(k)) porDia.set(k, []);
